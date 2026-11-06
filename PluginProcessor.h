@@ -6,7 +6,7 @@
 #include <vector>
 
 //==============================================================================
-// WACK'D (Studio Wiga) — reproduction de la pedale Chorus/Flanger
+// WACK'D (NINE HANDS | DSP) — reproduction de la pedale Chorus/Flanger
 // (serie Tone-Lok). Voir README.md pour la documentation du circuit.
 //==============================================================================
 
