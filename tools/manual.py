@@ -24,7 +24,7 @@ FONTS = os.path.join(AS, "fonts")
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "Wackd_Manual_EN-FR.pdf")
 import tempfile
 TMP = tempfile.mkdtemp(prefix="wackd_manual_")   # menus dessines (fichiers temporaires)
-VERSION = "1.8.1"     # = version du plugin dans CMakeLists.txt
+VERSION = "1.8.2"     # = version du plugin dans CMakeLists.txt
 
 for n, f in (("Pop", "Poppins-Regular"), ("PopL", "Poppins-Light"), ("PopM", "Poppins-Medium"), ("PopB", "Poppins-Bold"),
              ("PopI", "Poppins-Italic"), ("Mono", "DejaVuSansMono"), ("DjV", "DejaVuSans")):
@@ -243,7 +243,7 @@ T = {
  user=["Right-click &gt; <b>Save user preset</b> &gt; User 1 to 9 stores the current settings; <b>Load user preset</b> recalls them. User presets are shared by every project and stored in:"],
  user_b=["Windows: " + mono("%APPDATA%\\NINE HANDS | DSP\\Wackd\\UserPresets.xml"), "macOS: " + mono("~/Library/NINE HANDS | DSP/Wackd/UserPresets.xml")],
  tips_t="9. Tips",
- tips=["<b>Reaper chain</b>: guitar track &gt; tuner &gt; drive / distortion &gt; <b>Wack'd</b> (Output: Mono compatible) &gt; amp sim &gt; reverb. Like on a real board, the chorus / flanger goes after the drive and before the amp.",
+ tips=["<b>Reaper chain</b>: guitar track &gt; tuner &gt; drive / distortion &gt; <b>Wack'd</b> (Output: Mono compatible) &gt; amp sim (Ampire, Impulse&hellip;) &gt; reverb. Like on a real board, the chorus / flanger goes after the drive and before the amp.",
        "<b>Low-tuned 7-string</b>: on low riffs keep Depth and Regen moderate, and Delay Time below the middle, or the low end gets seasick. Jet Flanger and Slow Deep Sweep work great on heavy palm-muted chords; Wack'd Vibrato is best on clean arpeggios and single notes.",
        "Start with Classic Chorus and only move Depth: on a little depth goes a long way.",
        "Wack'd has no dry signal: it sounds best on single notes and arpeggios, and on clean sounds.",
@@ -365,7 +365,7 @@ T = {
  user=["Clic droit &gt; <b>Save user preset</b> &gt; User 1 à 9 enregistre les réglages actuels ; <b>Load user preset</b> les rappelle. Les presets utilisateur sont communs à tous les projets et stockés dans :"],
  user_b=["Windows : " + mono("%APPDATA%\\NINE HANDS | DSP\\Wackd\\UserPresets.xml"), "macOS : " + mono("~/Library/NINE HANDS | DSP/Wackd/UserPresets.xml")],
  tips_t="9. Conseils d'utilisation",
- tips=["<b>Chaîne Reaper</b> : piste guitare &gt; accordeur &gt; overdrive / distorsion &gt; <b>Wack'd</b> (Output : Mono compatible) &gt; simulateur d'ampli &gt; reverb. Comme sur un vrai pedalboard, le chorus / flanger se place après la saturation et avant l'ampli.",
+ tips=["<b>Chaîne Reaper</b> : piste guitare &gt; accordeur &gt; overdrive / distorsion &gt; <b>Wack'd</b> (Output : Mono compatible) &gt; simulateur d'ampli (Ampire, Impulse&hellip;) &gt; reverb. Comme sur un vrai pedalboard, le chorus / flanger se place après la saturation et avant l'ampli.",
        "<b>7 cordes accordée grave</b> : sur les riffs graves, garde Depth et Regen modérés et Delay Time sous la moitié, sinon le bas du spectre « tangue ». Jet Flanger et Slow Deep Sweep sont superbes sur des accords saturés étouffés ; Wack'd Vibrato est à réserver aux arpèges en son clair et aux notes seules.",
        "Pars de Classic Chorus et ne bouge que Depth : , un peu de profondeur suffit souvent.",
        "Wack'd n'a pas de son direct : il sonne mieux sur des notes seules, des arpèges et des sons clairs.",
