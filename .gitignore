@@ -1,3 +1,4 @@
 build/
 build-render/
 __pycache__/
+docs/*.pdf

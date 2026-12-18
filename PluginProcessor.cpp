@@ -617,6 +617,7 @@ void WackdAudioProcessor::setStateInformation (const void* data, int sizeInBytes
             auto state = juce::ValueTree::fromXml (*xml);
             currentPreset = (int) state.getProperty ("currentPreset", 0);
             uiSizeIdx = juce::jlimit (-1, 2, (int) state.getProperty ("uiSize", -1));
+            uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
             midiFsMomentary = (bool) state.getProperty ("midiFsMomentary", false);
             // assignations MIDI Learn : aucune par defaut. Un ancien projet dont la table est
             // exactement l'ancienne table d'usine (20 a 27, ou proprietes absentes) est vide.
