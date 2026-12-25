@@ -67,7 +67,7 @@ WackdAudioProcessorEditor::WackdAudioProcessorEditor (WackdAudioProcessor& p)
     getConstrainer()->setFixedAspectRatio (aspect);
     hostLock.setLimits (roundToInt (heightDefault * aspect), heightDefault, roundToInt (heightMax * aspect), heightMax);
     setOpaque (true);
-    // taille de la fenetre : celle choisie pour elle (enregistree avec le projet), sinon la taille par defaut
+    // taille de la fenetre : celle choisie pour elle (le temps de la session), sinon la taille par defaut
     sizeKeeper.open (*this, WigaWindowSize::file ("Wackd"), proc.ownSize, { { 60, sizeHeight (0) }, { 75, sizeHeight (1) }, { 100, sizeHeight (2) } }, heightMax, [this] (int h) { setWindowHeight (h); });
     rebuildCaches();
 
