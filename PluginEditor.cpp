@@ -67,8 +67,8 @@ WackdAudioProcessorEditor::WackdAudioProcessorEditor (WackdAudioProcessor& p)
     getConstrainer()->setFixedAspectRatio (aspect);
     hostLock.setLimits (roundToInt (heightDefault * aspect), heightDefault, roundToInt (heightMax * aspect), heightMax);
     setOpaque (true);
-    const int h0 = sizeHeight (NineHandsWindow::openIndex ("Wackd", proc.uiSizeIdx.load(), numSizes));   // taille du projet, sinon taille par defaut
-    setSize (roundToInt (h0 * aspect), h0);
+    // taille de la fenetre : celle choisie pour elle (enregistree avec le projet), sinon la taille par defaut
+    sizeKeeper.open (*this, WigaWindowSize::file ("Wackd"), proc.ownSize, { { 60, sizeHeight (0) }, { 75, sizeHeight (1) }, { 100, sizeHeight (2) } }, heightMax, [this] (int h) { setWindowHeight (h); });
     rebuildCaches();
 
     for (int i = 0; i < 4; ++i) lastKnob[i] = value (knobIds[i]);
@@ -322,7 +322,7 @@ void WackdAudioProcessorEditor::timerCallback()
     const double now = Time::getMillisecondCounterHiRes();
     if (getPeer() != lastPeer || now - lastRendererCheckMs > 1000.0) { lastRendererCheckMs = now; useSoftwareRenderer(); }
     hostLock.track (*this);
-    sizeKeeper.tick (*this, getHeight(), [this] { return sizeHeight (NineHandsWindow::openIndex ("Wackd", proc.uiSizeIdx.load(), numSizes)); }, [this] (int h) { setWindowHeight (h); });
+    sizeKeeper.tick();
     if (resizeSettle > 0 && --resizeSettle == 0) rebuildCaches();
     else if (resizeSettle == 0 && now - lastScaleCheckMs > 250.0)
     {
@@ -699,9 +699,7 @@ PopupMenu WackdAudioProcessorEditor::buildContextMenu (int learnIdx)
     menu.addSubMenu ("MIDI", midi);
     menu.addSeparator();
 
-    const char* names[numSizes] = { "60 %", "75 %", "100 %" };
-    const int heights[numSizes] = { sizeHeight (0), sizeHeight (1), sizeHeight (2) };
-    menu.addSubMenu ("Plugin Size", NineHandsWindow::sizeMenu ("Wackd", numSizes, names, heights, getHeight()));
+    menu.addSubMenu ("Plugin Size", sizeKeeper.menu());
     menu.addSubMenu ("Glow Intensity", NineHandsWindow::glowMenu (roundToInt (glow * 100.0f)));
     return menu;
 }
@@ -715,9 +713,7 @@ void WackdAudioProcessorEditor::showContextMenu (int learnIdx)
             if (safe == nullptr || r == 0 || safe->userPresets.handle (r)) return;
             auto& ed = *safe;
             auto& pr = ed.proc;
-            int inst = pr.uiSizeIdx.load();
-            const int sz = NineHandsWindow::handleSize (r, "Wackd", numSizes, inst);
-            if (sz >= 0) { pr.uiSizeIdx = inst; ed.setWindowHeight (sizeHeight (sz)); return; }
+            if (ed.sizeKeeper.handle (r)) return;
             if (const int pc = NineHandsWindow::handleGlow (r, "Wackd")) { ed.setGlowPercent (pc); ed.flash ("Glow  " + String (pc) + " %"); return; }
             if (r >= 100 && r < 200) ed.loadFactory (r - 100);
             else if (r == 40 || r == 41) ed.setParam ("stereo", r == 41 ? 1.0f : 0.0f);

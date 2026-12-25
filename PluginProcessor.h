@@ -5,6 +5,7 @@
 #include <atomic>
 #include <vector>
 #include "NineHandsPresets.h"
+#include "NineHandsSize.h"
 
 //==============================================================================
 // WACK'D (NINE HANDS | DSP) — chorus / flanger a retard numerique, mode Wack'd (vibrato rapide).
@@ -105,7 +106,7 @@ public:
 
     // Informations pour la ligne d'etat de l'interface
     std::atomic<bool> midiFsMomentary { false };  // footswitch MIDI : false = latching (127 on / 0 off), true = bascule a chaque appui
-    std::atomic<int> uiSizeIdx { -1 };   // taille de fenetre choisie au menu de cette instance (-1 = taille par defaut)
+    NineHandsSize::OwnSize ownSize;          // taille choisie pour cette fenêtre, enregistrée avec le projet
     std::atomic<int> currentPreset { 0 };     // 0.. usine, puis userIndex / editedIndex de NineHandsPresets.h
     std::atomic<int> presetCounter { 0 };     // +1 a chaque preset charge : la fenetre affiche son nom tout de suite
     NineHandsPresets::Library presets { "Wackd", [this] (juce::XmlElement& x) { writePreset (x); }, [this] (const juce::XmlElement& x) { readPreset (x); },
