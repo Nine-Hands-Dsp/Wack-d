@@ -6,14 +6,12 @@
 #include <vector>
 
 //==============================================================================
-// WACK'D (NINE HANDS | DSP) — reproduction de la pedale Chorus/Flanger
-// (serie Tone-Lok). Voir README.md pour la documentation du circuit.
+// WACK'D (NINE HANDS | DSP) — chorus / flanger a retard numerique, mode Wack'd (vibrato rapide).
 //==============================================================================
 
 namespace wiga
 {
-    // Filtre biquad passe-bas (RBJ) — sert a imiter les filtres anti-repliement
-    // et de reconstruction places autour de la puce de retard numerique M50198.
+    // Filtre biquad passe-bas (RBJ) : filtres anti-repliement et de reconstruction autour du retard numerique.
     struct Biquad
     {
         float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
@@ -78,7 +76,7 @@ public:
     bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.3; }
+    double getTailLengthSeconds() const override { return 1.0; }
 
     //==========================================================================
     int getNumPrograms() override;
@@ -114,7 +112,6 @@ public:
     std::atomic<int> lastMidiValue { 0 };
     std::atomic<int> lastMidiProgram { -1 };
     std::atomic<int> midiCounter   { 0 };
-    std::atomic<float> lfoDisplay  { 0.0f };  // pour l'animation de la LED en mode Wack'd (optionnel)
 
     // Table MIDI (CC) — affichee aussi dans le menu clic droit
     enum MidiMap
@@ -190,9 +187,15 @@ private:
     float  smoothCoef = 0.001f;
     float  activeCoef = 0.001f;
 
-    wiga::Biquad preFilterA, preFilterB, postFilterA, postFilterB, postFilterC, postFilterD;
+    wiga::Biquad preFilterA, postFilterA, postFilterB, postFilterC, postFilterD;
 
     int prevFsCC[numLearn] {};                 // footswitch bascule : valeur precedente (detection d'appui)
+    int ccLo[numLearn] {}, ccHi[numLearn] {};  // course reellement envoyee par la pedale d'expression (apprise en jouant)
+    void resetCcRange (int i) { ccLo[i] = 127; ccHi[i] = 0; }
+
+    // changement de MODE / KRAZY sans clic : l'effet s'eteint en ~6 ms, la configuration change, puis il revient
+    bool  appliedFlanger = false, appliedWackd = false, cfgFadeDown = false, cfgInit = false;
+    float cfgGain = 1.0f, cfgStep = 0.004f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WackdAudioProcessor)
 };

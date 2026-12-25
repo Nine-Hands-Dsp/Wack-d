@@ -37,11 +37,11 @@ namespace NineHandsWindow
         PopupMenu sizes, defSizes;
         for (int i = 0; i < numSizes; ++i)
         {
-            sizes.addItem (idSize + i, String (names[i]) + (i == def ? "  (default)" : ""), true, std::abs (currentHeight - heights[i]) <= 2);
+            sizes.addItem (idSize + i, String (names[i]) + (i == def ? "  (Default)" : ""), true, std::abs (currentHeight - heights[i]) <= 2);
             defSizes.addItem (idDefault + i, names[i], true, i == def);
         }
         sizes.addSeparator();
-        sizes.addSubMenu ("Default size", defSizes);
+        sizes.addSubMenu ("Default Size", defSizes);
         return sizes;
     }
 
@@ -66,7 +66,7 @@ namespace NineHandsWindow
         for (int i = 0; i < NineHandsGlow::numSteps; ++i)
         {
             const int v = NineHandsGlow::steps[i];
-            NineHandsMenu::addItem (g, idGlow + i, String (v) + " %" + (v == 100 ? "  (default)" : ""), NineHandsMenu::icoGlow, true, glowPc == v);
+            NineHandsMenu::addItem (g, idGlow + i, String (v) + " %" + (v == 100 ? "  (Default)" : ""), NineHandsMenu::icoGlow, true, glowPc == v);
         }
         return g;
     }
@@ -83,12 +83,12 @@ namespace NineHandsWindow
     // fin commune du sous-menu MIDI : latching / momentary des footswitchs MIDI, puis rappel Program Change
     inline void addMidiFootswitchMode (PopupMenu& midi, bool latching)
     {
-        midi.addItem (idLatch, "MIDI footswitch latching (127 = on / 0 = off)", true, latching);
-        midi.addItem (idMomentary, "MIDI footswitch momentary (toggle each press)", true, ! latching);
+        midi.addItem (idLatch, "MIDI Footswitch Latching (127 = On / 0 = Off)", true, latching);
+        midi.addItem (idMomentary, "MIDI Footswitch Momentary (Toggle Each Press)", true, ! latching);
     }
     inline void addProgramChangeInfo (PopupMenu& midi)
     {
-        midi.addItem (idProgInfo, "Program Change = factory presets", false);
+        midi.addItem (idProgInfo, "Program Change = Factory Presets", false);
     }
 
     //==========================================================================

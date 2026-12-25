@@ -1,4 +1,8 @@
 build/
 build-render/
+dist/
 __pycache__/
-docs/*.pdf
+docs/
+tools/manual.py
+tools/manual_assets/
+JUCE/

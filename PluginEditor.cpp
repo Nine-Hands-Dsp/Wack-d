@@ -2,6 +2,7 @@
 #include "BinaryData.h"
 #include "WigaWindowSize.h"
 #include "NineHandsGlow.h"
+#include "NineHandsImage.h"
 
 using namespace juce;
 
@@ -109,7 +110,9 @@ void WackdAudioProcessorEditor::visibilityChanged()      { useSoftwareRenderer()
 float WackdAudioProcessorEditor::physicalScale() const
 {
     if (forcedScale > 0.0f) return forcedScale;
-    return jlimit (1.0f, 4.0f, (float) Component::getApproximateScaleFactorForComponent (this));
+    // echelle relevee dans paint() (getPhysicalPixelScaleFactor, juste a 125 / 150 % sous Windows), sinon estimation
+    const float s = paintScale > 0.0f ? paintScale : (float) Component::getApproximateScaleFactorForComponent (this);
+    return jlimit (1.0f, 4.0f, s);
 }
 
 void WackdAudioProcessorEditor::askRepaint (Rectangle<float> u)
@@ -149,7 +152,30 @@ void WackdAudioProcessorEditor::rebuildCaches (float sc)
     if (w == cacheW && h == cacheH && std::abs (sc - cacheScale) < 0.01f && bgScaled.isValid()) return;
     cacheW = w; cacheH = h; cacheScale = sc;
     const int pw = roundToInt ((float) w * sc), ph = roundToInt ((float) h * sc);
-    bgScaled = (pw >= background.getWidth()) ? background : background.rescaled (pw, ph, Graphics::highResamplingQuality);
+    // toutes les images reduites une fois a leur taille physique (moities successives : bords nets), puis dessinees a 1:1
+    bgScaled = (pw >= background.getWidth()) ? background : nh::fitImage (background, pw, ph);
+    const float P = sc * (float) h / baseH;                                  // pixels physiques par unite
+    auto fitU = [P] (const Image& im, float uw, float uh) { return nh::fitImage (im, jmax (1, roundToInt (uw * P)), jmax (1, roundToInt (uh * P))); };
+    auto fitStrip = [P] (const Image& im, float uw, float uh)
+    {
+        if (im.isNull()) return Image();
+        const int lw = jmax (1, roundToInt (uw * P)), lh = jmax (1, roundToInt (uh * P));
+        const int sh = im.getHeight() / 10;
+        Image out (Image::ARGB, lw, lh * 10, true);
+        Graphics g (out);
+        for (int j = 0; j < 10; ++j)
+            g.drawImageAt (nh::fitImage (im.getClippedImage ({ 0, j * sh, im.getWidth(), sh }), lw, lh), 0, j * lh);
+        return out;
+    };
+    const auto hr = layout::haloRect, br = layout::barsRect;
+    for (int c = 0; c < 2; ++c)
+    {
+        ledS[c]   = fitU (ledImg[c], layout::ledW, layout::ledH);
+        barsS[c]  = fitU (barsImg[c], br.getWidth(), br.getHeight());
+        slideS[c] = fitU (slideImg[c], layout::slotW, layout::slotH);
+        haloS[c]  = fitStrip (haloImg[c], hr.getWidth(), hr.getHeight());
+        bloomS[c] = fitStrip (bloomImg[c], hr.getWidth(), hr.getHeight());
+    }
     repaint();
 }
 
@@ -204,9 +230,13 @@ void WackdAudioProcessorEditor::buildPrint()
         ga.addLineOfText (font, s, t.align == 0 ? -w * 0.5f : (t.align == 2 ? -w : 0.0f), base);
         Path p; ga.createPath (p);
         p.applyTransform (AffineTransform::translation (t.x, t.y));
-        printPath.addPath (p);
-        if (s == "CHORUS" || s == "FLANGER" || s == "NORMAL" || s == "WACK'D")
-            if (lab < 4) labelHit[lab++] = p.getBounds().expanded (6.0f, 6.0f);
+        if ((s == "CHORUS" || s == "FLANGER" || s == "NORMAL" || s == "WACK'D") && lab < 4)
+        {
+            labelPath[lab] = p;                              // position active a pleine encre, l'autre estompee
+            labelHit[lab++] = p.getBounds().expanded (6.0f, 6.0f);
+        }
+        else
+            printPath.addPath (p);
     }
     for (const auto& tk : layout::ticks)
     {
@@ -374,8 +404,8 @@ void WackdAudioProcessorEditor::timerCallback()
         if (mode != lastMode)   flash (String ("MODE  ") + (mode ? "Flanger" : "Chorus"));
         if (krazy != lastKrazy) flash (String ("KRAZY  ") + (krazy ? "Wack'd" : "Normal"));
     }
-    if (on != lastOn)         flash (on ? "Effect on" : "Bypass", 1.6);
-    if (stereo != lastStereo) flash (stereo ? "Output  Dual stereo (INV)" : "Output  Mono compatible");
+    if (on != lastOn)         flash (on ? "Effect On" : "Bypass", 1.6);
+    if (stereo != lastStereo) flash (stereo ? "Output  Dual Stereo (INV)" : "Output  Mono Compatible");
     lastMode = mode; lastKrazy = krazy; lastOn = on; lastStereo = stereo;
 
     if (const int lt = proc.learnTarget.load(); lt >= 0)
@@ -383,10 +413,9 @@ void WackdAudioProcessorEditor::timerCallback()
     if (const int learned = proc.lastLearned.exchange (-1); learned >= 0)
         flash (String (WackdAudioProcessor::learnDef (learned).name) + " = CC " + String (proc.ccMap[learned].load()));
 
-    const float st = now < statusUntil ? 1.0f : 0.0f;
-    statusAlpha += (st - statusAlpha) * (st > statusAlpha ? 0.45f : 0.30f);      // ~120 ms a l'apparition, ~300 ms au retour
-    if (statusAlpha < 0.005f) statusAlpha = 0.0f;
-    if (statusAlpha > 0.995f) statusAlpha = 1.0f;
+    // ligne d'etat et nom du preset ne sont jamais affiches ensemble : la ligne d'etat remplace le nom tout de suite,
+    // puis le nom revient ~2,5 s apres le dernier reglage (aucun fondu croise, donc aucun scintillement)
+    statusAlpha = now < statusUntil ? 1.0f : 0.0f;
     presetText = presetLine();
 
     // ---- lumieres
@@ -407,8 +436,8 @@ void WackdAudioProcessorEditor::timerCallback()
     lights |= changed (dGlow, glow);
     for (int i = 0; i < numBars; ++i) lights |= changed (dBars[i], barFill[i]);
     if (lights) askRepaint (layout::haloRect);
-    if (mode != dMode || dFirst)   { dMode = mode;   askRepaint (Rectangle<float> (layout::slotW, layout::slotH).withCentre (layout::modePos).expanded (3.0f)); }
-    if (krazy != dKrazy || dFirst) { dKrazy = krazy; askRepaint (Rectangle<float> (layout::slotW, layout::slotH).withCentre (layout::krazyPos).expanded (3.0f)); }
+    if (mode != dMode || dFirst)   { dMode = mode;   askRepaint (Rectangle<float> (layout::slotW, layout::slotH).withCentre (layout::modePos).expanded (3.0f).getUnion (labelHit[0]).getUnion (labelHit[1])); }
+    if (krazy != dKrazy || dFirst) { dKrazy = krazy; askRepaint (Rectangle<float> (layout::slotW, layout::slotH).withCentre (layout::krazyPos).expanded (3.0f).getUnion (labelHit[2]).getUnion (labelHit[3])); }
     if (footDown != dFootDown)     { dFootDown = footDown; askRepaint (Rectangle<float> (layout::footR * 2.4f, layout::footR * 2.4f).withCentre (layout::fsPos)); }
     if (changed (dStatus, statusAlpha) || statusText != dStatusText || presetText != dPresetText || hover != dHover)
     {
@@ -423,13 +452,15 @@ void WackdAudioProcessorEditor::paint (Graphics& g)
 {
     lastPaintMs = Time::getMillisecondCounterHiRes();
     repaintAskedMs = 0.0;
+    paintScale = (float) g.getInternalContext().getPhysicalPixelScaleFactor();   // lecture seule : le timer reconstruit
     g.fillAll (Colour (0xff111112));          // derriere les jacks : le fond de l'image est transparent
     const Image& bg = bgScaled.isValid() ? bgScaled : background;
-    g.setImageResamplingQuality (&bg == &background ? Graphics::highResamplingQuality : Graphics::lowResamplingQuality);
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.setOpacity (1.0f);
     if (bg.isValid()) g.drawImage (bg, getLocalBounds().toFloat());
 
     g.addTransform (AffineTransform::scale (k()));
-    g.setImageResamplingQuality (Graphics::mediumResamplingQuality);
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
     drawLights (g);
     drawSwitches (g);
     drawPrint (g);
@@ -444,7 +475,7 @@ void WackdAudioProcessorEditor::drawLights (Graphics& g)
     const auto hr = layout::haloRect;
     for (int c = 0; c < 2; ++c)
     {
-        const auto& im = haloImg[c];
+        const auto& im = haloS[c];
         if (wColour[c] <= 0.003f || ! im.isValid()) continue;
         const int lw = im.getWidth(), lh = im.getHeight() / 10;
         for (int j = 0; j < 10; ++j)
@@ -452,15 +483,14 @@ void WackdAudioProcessorEditor::drawLights (Graphics& g)
             const float lvl = (j == 0 ? ledLevel : barFill[j - 1]) * glow * wColour[c];
             if (lvl <= 0.003f) continue;
             g.setOpacity (jmin (1.0f, lvl));
-            g.drawImage (im, roundToInt (hr.getX()), roundToInt (hr.getY()), roundToInt (hr.getWidth()), roundToInt (hr.getHeight()),
-                         0, j * lh, lw, lh);
+            g.drawImage (im.getClippedImage ({ 0, j * lh, lw, lh }), hr);
         }
     }
     // 2. barres allumees (sources, jamais dosees par Glow)
     const auto br = layout::barsRect;
     for (int c = 0; c < 2; ++c)
     {
-        if (wColour[c] <= 0.003f || ! barsImg[c].isValid()) continue;
+        if (wColour[c] <= 0.003f || ! barsS[c].isValid()) continue;
         for (int i = 0; i < numBars; ++i)
         {
             const float lvl = barFill[i] * wColour[c];
@@ -469,7 +499,7 @@ void WackdAudioProcessorEditor::drawLights (Graphics& g)
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (Rectangle<float> (x, br.getY(), layout::barStep, br.getHeight()).getSmallestIntegerContainer());
             g.setOpacity (jmin (1.0f, lvl));
-            g.drawImage (barsImg[c], br);
+            g.drawImage (barsS[c], br);
         }
     }
     // 3. LED allumee
@@ -477,14 +507,14 @@ void WackdAudioProcessorEditor::drawLights (Graphics& g)
     for (int c = 0; c < 2; ++c)
     {
         const float lvl = ledLevel * wColour[c];
-        if (lvl <= 0.003f || ! ledImg[c].isValid()) continue;
+        if (lvl <= 0.003f || ! ledS[c].isValid()) continue;
         g.setOpacity (jmin (1.0f, lvl));
-        g.drawImage (ledImg[c], lr);
+        g.drawImage (ledS[c], lr);
     }
     // 4. effet glow : lueur serree par-dessus la LED et les barres allumees (dosee par Glow, comme le halo)
     for (int c = 0; c < 2; ++c)
     {
-        const auto& im = bloomImg[c];
+        const auto& im = bloomS[c];
         if (wColour[c] <= 0.003f || ! im.isValid()) continue;
         const int lw = im.getWidth(), lh = im.getHeight() / 10;
         for (int j = 0; j < 10; ++j)
@@ -492,8 +522,7 @@ void WackdAudioProcessorEditor::drawLights (Graphics& g)
             const float lvl = (j == 0 ? ledLevel : barFill[j - 1]) * glow * wColour[c];
             if (lvl <= 0.003f) continue;
             g.setOpacity (jmin (1.0f, lvl));
-            g.drawImage (im, roundToInt (hr.getX()), roundToInt (hr.getY()), roundToInt (hr.getWidth()), roundToInt (hr.getHeight()),
-                         0, j * lh, lw, lh);
+            g.drawImage (im.getClippedImage ({ 0, j * lh, lw, lh }), hr);
         }
     }
     g.setOpacity (1.0f);
@@ -506,15 +535,25 @@ void WackdAudioProcessorEditor::drawSwitches (Graphics& g)
     {
         const bool right = flag (s == 0 ? "mode" : "krazy");
         const auto r = Rectangle<float> (layout::slotW, layout::slotH).withCentre (s == 0 ? layout::modePos : layout::krazyPos);
-        if (slideImg[right ? 1 : 0].isValid()) g.drawImage (slideImg[right ? 1 : 0], r);
+        g.setOpacity (1.0f);
+        if (slideS[right ? 1 : 0].isValid()) g.drawImage (slideS[right ? 1 : 0], r);
     }
-    g.setImageResamplingQuality (Graphics::mediumResamplingQuality);
 }
 
 void WackdAudioProcessorEditor::drawPrint (Graphics& g)
 {
     g.setColour (ink);
     g.fillPath (printPath);
+    {
+        // inverseurs : la position choisie se lit d'un coup d'oeil (inscription active a pleine encre)
+        const bool on[4] = { ! flag ("mode"), flag ("mode"), ! flag ("krazy"), flag ("krazy") };
+        for (int i = 0; i < 4; ++i)
+        {
+            g.setColour (on[i] ? ink : ink.withAlpha (0.62f));
+            g.fillPath (labelPath[i]);
+        }
+        g.setColour (ink);
+    }
     if (logo != nullptr)
     {
         const auto vb = logo->getDrawableBounds();
@@ -527,7 +566,7 @@ void WackdAudioProcessorEditor::drawFoot (Graphics& g)
 {
     if (! footDown) return;      // bouton enfonce (fonctionnement d'Echoflex)
     const auto c = layout::fsPos;
-    const float r = layout::footR * 0.62f;
+    const float r = layout::footR * 0.54f;
     g.setColour (Colours::black.withAlpha (0.25f));
     g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
 }
@@ -535,6 +574,7 @@ void WackdAudioProcessorEditor::drawFoot (Graphics& g)
 void WackdAudioProcessorEditor::drawBar (Graphics& g)
 {
     // pastille unique (400 x 38) : barre de presets au repos, ligne d'etat pendant les reglages
+    Graphics::ScopedSaveState ss (g);
     const auto r = layout::presetRect;
     const bool barHot = hover == Hit::presetPrev || hover == Hit::presetName || hover == Hit::presetNext;
     const float rad = r.getHeight() * 0.5f;
@@ -647,8 +687,8 @@ static void addPresetItems (PopupMenu& factory, PopupMenu& load, PopupMenu& save
     for (int s = 1; s <= 9; ++s)
     {
         const bool exists = proc.hasUserPreset (s);
-        load.addItem (200 + s, "User " + String (s) + (exists ? "" : "  (empty)"), exists, cp == 100 + s);
-        save.addItem (300 + s, "User " + String (s) + (exists ? "  (overwrite)" : ""));
+        load.addItem (200 + s, "User " + String (s) + (exists ? "" : "  (Empty)"), exists, cp == 100 + s);
+        save.addItem (300 + s, "User " + String (s) + (exists ? "  (Overwrite)" : ""));
     }
 }
 
@@ -660,12 +700,12 @@ void WackdAudioProcessorEditor::showPresetMenu()
     PopupMenu factory, load, save;
     const int cp = editedSincePreset() ? -1 : proc.currentPreset.load();
     addPresetItems (factory, load, save, proc, cp);
-    m.addSectionHeader ("Factory presets");
+    m.addSectionHeader ("Factory Presets");
     for (int i = 0; i < WackdAudioProcessor::getNumFactoryPresets(); ++i)
         m.addItem (100 + i, String (i + 1) + ". " + WackdAudioProcessor::getFactoryPreset (i).name, true, cp == i);
     m.addSeparator();
-    m.addSubMenu ("Load user preset", load);
-    m.addSubMenu ("Save user preset", save);
+    m.addSubMenu ("Load User Preset", load);
+    m.addSubMenu ("Save User Preset", save);
     const auto area = layout::presetRect.transformedBy (AffineTransform::scale (k())).getSmallestIntegerContainer();
     m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area)),
         [safe = Component::SafePointer<WackdAudioProcessorEditor> (this)] (int r)
@@ -688,7 +728,7 @@ PopupMenu WackdAudioProcessorEditor::buildContextMenu (int learnIdx)
     using namespace NineHandsMenu;
     PopupMenu menu;
     menu.setLookAndFeel (&menuLnf);
-    auto ccText = [this] (int i) { const int cc = proc.ccMap[i].load(); return cc >= 0 ? "CC " + String (cc) : String ("not assigned"); };
+    auto ccText = [this] (int i) { const int cc = proc.ccMap[i].load(); return cc >= 0 ? "CC " + String (cc) : String ("Not Assigned"); };
     const int lt = proc.learnTarget.load();
     if (learnIdx >= 0)
     {
@@ -698,23 +738,23 @@ PopupMenu WackdAudioProcessorEditor::buildContextMenu (int learnIdx)
         addHeader (menu, menuLnf.f, ico, menuAccent, name, "MIDI: " + ccText (learnIdx));
         menu.addItem (1000 + learnIdx, "MIDI Learn: " + name, true, lt == learnIdx);
         menu.addItem (1100 + learnIdx, "Clear MIDI: " + name, proc.ccMap[learnIdx].load() >= 0);
-        menu.addItem (1200, "Cancel MIDI learn", lt >= 0);
+        menu.addItem (1200, "Cancel MIDI Learn", lt >= 0);
         return menu;
     }
 
     addHeader (menu, menuLnf.f, icoPedal, menuAccent, "Wack'd", "Chorus / Flanger  v" + String (JucePlugin_VersionString));
     PopupMenu factory, load, save;
     addPresetItems (factory, load, save, proc, editedSincePreset() ? -1 : proc.currentPreset.load());
-    menu.addSubMenu ("Factory presets", factory);
-    menu.addSubMenu ("Load user preset", load);
-    menu.addSubMenu ("Save user preset", save);
+    menu.addSubMenu ("Factory Presets", factory);
+    menu.addSubMenu ("Load User Preset", load);
+    menu.addSubMenu ("Save User Preset", save);
     menu.addSeparator();
 
     PopupMenu outMenu;
     const bool dualOut = flag ("stereo");
-    outMenu.addSectionHeader ("Output type");
-    outMenu.addItem (40, "Mono compatible (before amp)", true, ! dualOut);
-    outMenu.addItem (41, "Dual stereo - OUT2 inverted (after amp)", true, dualOut);
+    outMenu.addSectionHeader ("Output Type");
+    outMenu.addItem (40, "Mono Compatible (Before Amp)", true, ! dualOut);
+    outMenu.addItem (41, "Dual Stereo - OUT2 Inverted (After Amp)", true, dualOut);
     menu.addSubMenu ("Settings", outMenu);
     menu.addSeparator();
 
@@ -723,15 +763,18 @@ PopupMenu WackdAudioProcessorEditor::buildContextMenu (int learnIdx)
     for (int i : { 0, 1, 2, 3, 4, 5, 7, 6 })
         NineHandsMenu::addItem (midi, 1000 + i, "Learn: " + String (WackdAudioProcessor::learnDef (i).name) + " (" + ccText (i) + ")", (i >= 6) ? NineHandsMenu::icoSwitch : NineHandsMenu::icoMidi, true, lt == i);
     midi.addSeparator();
-    midi.addItem (1200, "Cancel MIDI learn", lt >= 0);
-    midi.addItem (1201, "Clear all MIDI assignments");
+    NineHandsWindow::addMidiFootswitchMode (midi, ! proc.midiFsMomentary.load());
+    NineHandsWindow::addProgramChangeInfo (midi);
+    midi.addSeparator();
+    midi.addItem (1200, "Cancel MIDI Learn", lt >= 0);
+    midi.addItem (1201, "Clear All MIDI Assignments");
     menu.addSubMenu ("MIDI", midi);
     menu.addSeparator();
 
     const char* names[numSizes] = { "60 %", "75 %", "100 %" };
     const int heights[numSizes] = { sizeHeight (0), sizeHeight (1), sizeHeight (2) };
-    menu.addSubMenu ("Plugin size", NineHandsWindow::sizeMenu ("Wackd", numSizes, names, heights, getHeight()));
-    menu.addSubMenu ("Glow intensity", NineHandsWindow::glowMenu (roundToInt (glow * 100.0f)));
+    menu.addSubMenu ("Plugin Size", NineHandsWindow::sizeMenu ("Wackd", numSizes, names, heights, getHeight()));
+    menu.addSubMenu ("Glow Intensity", NineHandsWindow::glowMenu (roundToInt (glow * 100.0f)));
     return menu;
 }
 
@@ -765,9 +808,9 @@ void WackdAudioProcessorEditor::showContextMenu (int learnIdx)
             else if (r >= 1100 && r < 1100 + WackdAudioProcessor::numLearn)
             {
                 pr.ccMap[r - 1100].store (-1);
-                ed.flash (String (WackdAudioProcessor::learnDef (r - 1100).name) + "  MIDI cleared");
+                ed.flash (String (WackdAudioProcessor::learnDef (r - 1100).name) + "  MIDI Cleared");
             }
             else if (r == 1200) pr.learnTarget.store (-1);
-            else if (r == 1201) { pr.learnTarget.store (-1); pr.clearMidiMap(); ed.flash ("All MIDI cleared"); }
+            else if (r == 1201) { pr.learnTarget.store (-1); pr.clearMidiMap(); ed.flash ("All MIDI Cleared"); }
         });
 }

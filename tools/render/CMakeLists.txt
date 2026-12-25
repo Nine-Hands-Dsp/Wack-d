@@ -12,9 +12,9 @@ juce_add_binary_data(WackdData SOURCES
   ${W}/knob_shadow.png ${W}/knob_crown.png ${W}/knob_marker.png ${W}/knob_highlight.png
   ${W}/Poppins-Regular.ttf ${W}/Poppins-Medium.ttf ${W}/Poppins-SemiBold.ttf ${W}/Poppins-Bold.ttf ${W}/NineHandsLogoBlack.svg)
 juce_add_console_app(WackdRender PRODUCT_NAME "WackdRender")
-target_sources(WackdRender PRIVATE main.cpp ${W}/PluginProcessor.cpp ${W}/PluginEditor.cpp)
+target_sources(WackdRender PRIVATE main.cpp ${W}/PluginProcessor.cpp ${W}/PluginEditor.cpp ${W}/WindowMinSize.cpp)
 target_include_directories(WackdRender PRIVATE ${W})
 target_compile_definitions(WackdRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
   JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XSHM=0 JucePlugin_Name="Wackd" JucePlugin_Build_VST3=0
-  JucePlugin_VersionString="2.0.4" JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+  JucePlugin_VersionString="2.3.0" JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(WackdRender PRIVATE WackdData juce::juce_audio_utils juce::juce_recommended_config_flags)

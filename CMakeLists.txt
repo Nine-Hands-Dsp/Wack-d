@@ -4,19 +4,25 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
 
-project(WACKD VERSION 2.2.2 LANGUAGES C CXX)
+project(WACKD VERSION 2.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
-FetchContent_Declare(
-    JUCE
-    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
-    GIT_TAG        8.0.15
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(JUCE)
+# JUCE 8.0.15 : dossier JUCE/ a cote de ce fichier, ou -DJUCE_DIR=..., sinon archive telechargee (sans git)
+if(DEFINED JUCE_DIR AND EXISTS "${JUCE_DIR}/CMakeLists.txt")
+    add_subdirectory("${JUCE_DIR}" JUCE)
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
+    add_subdirectory(JUCE)
+else()
+    FetchContent_Declare(
+        JUCE
+        URL https://github.com/juce-framework/JUCE/archive/refs/tags/8.0.15.zip
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(JUCE)
+endif()
 
 juce_add_plugin(Wackd
     COMPANY_NAME                "Nine Hands DSP"

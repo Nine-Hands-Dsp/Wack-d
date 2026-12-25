@@ -141,12 +141,11 @@ FACTORY = [("Classic Chorus", "3,0", "5,0", "4,0", "1,0", "Chorus", "Normal", "L
 f = [NextPageTemplate("p"), Spacer(1, 1), PageBreak()]     # page 1 = couverture dessinee a positions fixes (cover_bg)
 
 f += [P("1. Présentation", "h1"),
-      P("<b>WACK'D</b> est un chorus / flanger VST3 NINE HANDS | DSP au format pédale"
-        "(série Tone-Lok, 1999). est une pédale numérique : une puce de retard Mitsubishi M50198 entourée de filtres, pilotée par"
-        "un LFO triangle. Elle est connue pour son mode <b>KRAZY Wack'd</b>, qui coupe le signal direct et accélère fortement la modulation : "
+      P("<b>WACK'D</b> est un chorus / flanger VST3 NINE HANDS | DSP au format pédale, à retard numérique piloté par "
+        "un LFO triangle. Son mode <b>KRAZY Wack'd</b> coupe le signal direct et accélère fortement la modulation : "
         "vibratos, gazouillis, sons proches d'un ring modulator."),
       P("Le plugin reproduit le circuit d'après son schéma : LFO triangle à plage 1:100, retard à interpolation d'Hermite entouré de filtres "
-        "anti-repliement et de reconstruction, réinjection saturée en douceur, modulation fixe ajoutée en Wack'd (R44). "
+        "anti-repliement et de reconstruction, réinjection saturée en douceur, modulation fixe ajoutée en Wack'd. "
         "La version 2 redessine entièrement la pédale : coque aquarelle « Wack'd flangerus », potards, inverseurs, LED, footswitch et jacks "
         "photographiés, sérigraphie vectorielle nette à toutes les tailles, halos lumineux réglables (<b>Glow</b>) et menus du clic droit au style NINE HANDS | DSP."),
       P("2. Installation", "h1")]
@@ -182,14 +181,16 @@ f += bullets(["<b>SPEED</b> : vitesse du LFO triangle, potard logarithmique (pla
               "balayage exponentiel jusqu'à 16 ms : vers la gauche, la résonance monte dans l'aigu.",
               "<b>REGEN.</b> : réinjection du signal retardé, jusqu'à 65 % en Chorus et 95 % en Flanger, avec saturation douce, anti-DC et aigus amortis dans la boucle.",
               "Souris : glisser verticalement (<b>Maj</b> = réglage fin), molette, <b>double-clic</b> = valeur par défaut, clic droit = MIDI Learn. "
-              "Les calques du potard (jupe, chapeau, repère, ombre) tournent ensemble, avec un flou de mouvement quand il tourne vite ; "
+              "Les calques du potard (jupe, chapeau, repère, ombre) tournent ensemble et restent nets ; "
               "la lumière reste fixe en haut à gauche."])
 f += [P("Inverseurs MODE et KRAZY", "h2"),
       side(bullets(["<b>MODE</b> : sélecteur à gauche = <b>Chorus</b>, à droite = <b>Flanger</b>. La LED et la jauge passent du bleu glace au jaune-orangé.",
                     "<b>KRAZY</b> : à gauche = <b>Normal</b> (signal direct + effet, la pédale booste légèrement le volume comme l'original), "
                     "à droite = <b>Wack'd</b> : signal direct coupé (vibrato), LFO beaucoup plus rapide, modulation fixe ajoutée, aigus filtrés vers 6 kHz, "
                     "niveau égal au bypass.",
-                    "Cliquez sur la fente pour basculer, ou directement sur l'inscription (CHORUS, FLANGER, NORMAL, WACK'D). La molette sur la fente marche aussi."]),
+                    "Cliquez sur la fente pour basculer, ou directement sur l'inscription (CHORUS, FLANGER, NORMAL, WACK'D). La molette sur la fente marche aussi. "
+                    "La position choisie est écrite à pleine encre, l'autre est estompée.",
+                    "Le changement se fait sans clic : l'effet repart directement dans la nouvelle position."]),
            [img(sw_img, 70 * mm), P("En haut : Chorus / Normal · En bas : Flanger", "small")], W - 74 * mm)]
 
 f += [P("5. Footswitch, LED, jauge et Glow", "h1")]
@@ -197,49 +198,49 @@ f += bullets(["<b>Footswitch</b> : effet / bypass dès l'appui ; le bouton s'ass
               "<b>LED</b> : allumée quand l'effet est actif, bleu glace en Chorus, jaune-orangé en Flanger, éteinte en bypass.",
               "<b>Jauge</b> (9 barres sous la LED) : s'allume de gauche (0 %) à droite (100 %) selon la valeur du dernier potard tourné "
               "(à l'ouverture : la moyenne des quatre potards). Éteinte en bypass.",
-              "<b>Glow</b> (clic droit &gt; <i>Glow (halo of the lights)</i>) : règle le halo de la LED et de la jauge sur la façade, <b>25 %</b>, <b>50 %</b>, "
+              "<b>Glow</b> (clic droit &gt; <i>Glow Intensity</i>) : règle le halo de la LED et de la jauge sur la façade, <b>25 %</b>, <b>50 %</b>, "
               "<b>75 %</b> ou <b>100 %</b> (par défaut). Seul le halo change ; la LED et les barres gardent leur éclat. Réglage commun à toutes les instances, "
               "enregistré sur l'ordinateur."])
 f += [KeepTogether([Spacer(1, 1 * mm), img(glow_img, W * 0.86), P("Glow 25 %, 50 %, 75 % et 100 %.", "small")])]
 f += [P("Sortie stéréo", "h2"),
-      P("La vraie sort sur deux jacks : OUT1 = direct + effet, INV. OUT2 = direct − effet (effet inversé). Devant un simulateur d'ampli mono, "
-        "l'effet inversé s'annule. Le plugin propose donc deux sorties (clic droit &gt; <b>Output</b>) :")]
-f += bullets(["<b>Mono compatible (before amp sim)</b>, par défaut : la droite lit le retard avec un décalage de 90°, l'image reste large sans annulation. "
+      P("La pédale d'origine sort sur deux jacks : OUT1 = direct + effet, INV. OUT2 = direct − effet (effet inversé). Devant un simulateur d'ampli mono, "
+        "l'effet inversé s'annule. Le plugin propose donc deux sorties (clic droit &gt; <b>Settings</b> &gt; <b>Output Type</b>) :")]
+f += bullets(["<b>Mono Compatible (Before Amp)</b>, par défaut : la droite lit le retard avec un décalage de 90°, l'image reste large sans annulation. "
               "Le plugin se place devant la simulation d'ampli, comme une pédale.",
-              "<b>Dual stereo: OUT2 inverted (after amp sim)</b> : la sortie d'origine, à placer après la simulation d'ampli."])
+              "<b>Dual Stereo - OUT2 Inverted (After Amp)</b> : la sortie d'origine, à placer après la simulation d'ampli."])
 
 midi = [["Commande", "Type"],
-        ["Speed, Depth, Delay Time, Regen.", "Continu : 0-127 = toute la course du potard. À apprendre sur une pédale d'expression."],
+        ["Speed, Depth, Delay Time, Regen.", "Continu : toute la course du potard. Sur une pédale d'expression, sa course réelle est apprise en jouant (0 et 100 % atteints même si elle n'envoie pas tout de 0 à 127), avec une petite zone morte à chaque butée."],
         ["Mode", "Bascule : 0-63 = Chorus, 64-127 = Flanger."], ["Krazy", "Bascule : 0-63 = Normal, 64-127 = Wack'd."],
-        ["Footswitch", "64-127 = effet, 0-63 = bypass."], ["Footswitch toggle", "Chaque appui (passage à 64 ou plus) inverse l'état."],
+        ["Bypass", "Latching (par défaut) : 64-127 = effet, 0-63 = bypass. Momentary : chaque appui inverse l'état (MIDI &gt; MIDI Footswitch Momentary)."], ["Bypass Toggle", "Chaque appui (passage à 64 ou plus) inverse l'état."],
         ["Program Change", "Non apprenable : programmes 1 à 9 = presets d'usine."]]
 f += [P("6. MIDI", "h1"),
       P("Chaque commande peut être pilotée par un footswitch, une pédale d'expression ou un contrôleur MIDI. <b>Aucun CC n'est assigné par défaut</b> : "
         "tout passe par le <b>MIDI Learn</b>.")]
-f += bullets(["<b>Clic droit sur une commande</b> (potard, inverseur, footswitch) : le menu s'ouvre sur cette commande (son CC actuel ou <i>not assigned</i>), "
-              "avec <b>MIDI Learn: &lt;commande&gt;</b> et <b>Clear MIDI: &lt;commande&gt;</b> (footswitch : ON/OFF et bascule).",
+f += bullets(["<b>Clic droit sur une commande</b> (potard, inverseur, footswitch) : le menu s'ouvre sur cette commande (son CC actuel ou <i>Not Assigned</i>), "
+              "avec <b>MIDI Learn: &lt;commande&gt;</b> et <b>Clear MIDI: &lt;commande&gt;</b> .",
               "La ligne d'état affiche <b>MIDI LEARN</b> et le nom de la commande tant qu'elle attend ; bougez la commande MIDI : le CC est assigné et "
-              "confirmé (<i>Speed = CC 11</i>). <b>Cancel MIDI learn</b> arrête l'attente.",
-              "<b>Clic droit ailleurs &gt; MIDI</b> : Learn de chaque commande avec son CC actuel, <b>Clear all MIDI assignments</b>.",
+              "confirmé (<i>Speed = CC 11</i>). <b>Cancel MIDI Learn</b> arrête l'attente.",
+              "<b>Clic droit ailleurs &gt; MIDI</b> : Learn de chaque commande avec son CC actuel, <b>MIDI Footswitch Latching / Momentary</b>, <b>Clear All MIDI Assignments</b>.",
               "Les assignations sont enregistrées avec le projet ; tous les paramètres sont aussi automatisables depuis le DAW."])
 f += [KeepTogether([Spacer(1, 1 * mm), table(midi, [48 * mm, W - 48 * mm])])]
 
 f += [P("7. Fenêtre et menus", "h1")]
 f += bullets(["La fenêtre s'ouvre à la taille par défaut, <b>60 %</b> tant que vous n'en choisissez pas une autre, et ne peut jamais être plus petite que 60 %.",
-              "Clic droit &gt; <b>Plugin size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b> (la taille actuelle est cochée, « (default) » marque la taille par défaut). "
+              "Clic droit &gt; <b>Plugin Size</b> : <b>60 %</b>, <b>75 %</b> ou <b>100 %</b> (la taille actuelle est cochée, « (Default) » marque la taille par défaut). "
               "On peut aussi agrandir la fenêtre par son coin, jusqu'à 150 % (proportions conservées).",
-              "<b>Plugin size &gt; Default size (new windows)</b> : taille d'ouverture de toutes les nouvelles fenêtres de Wack'd (réglage commun à toutes les instances).",
+              "<b>Plugin Size &gt; Default Size</b> : taille d'ouverture de toutes les nouvelles fenêtres de Wack'd (réglage commun à toutes les instances).",
               "La <b>barre de presets</b> et la <b>ligne d'état</b> partagent la même pastille, à hauteur de INV. OUT2. Au repos, elle affiche le preset en cours "
-              "(ou <i>Edited</i> dès qu'un réglage s'en écarte). Dès qu'un réglage bouge (souris, molette, automation, MIDI), la ligne d'état prend sa place en fondu "
+              "(ou <i>Edited</i> dès qu'un réglage s'en écarte). Dès qu'un réglage bouge (souris, molette, automation, MIDI), la ligne d'état prend aussitôt sa place "
               "(<i>SPEED 70 % · 1.3 Hz</i>, <i>MODE Flanger</i>, <i>Bypass</i>…) pendant 2,5 s ; un clic sur la pastille fait revenir la barre de presets tout de suite."])
 menu = [["Entrée", "Contenu"],
-        ["MIDI Learn (sur une commande)", "MIDI Learn / Clear MIDI / Cancel MIDI learn"],
-        ["Plugin size", "60 % · 75 % · 100 % · Default size (new windows)"],
-        ["Glow (halo of the lights)", "Glow 25 % · 50 % · 75 % · 100 % (default)"],
-        ["Factory presets", "les 9 presets d'usine (section 8)"],
-        ["Load / Save user preset", "User 1 … 9"],
-        ["Output", "Mono compatible · Dual stereo (OUT2 inversée)"],
-        ["MIDI", "Learn x8 · Cancel / Clear all MIDI assignments · rappel des plages"]]
+        ["MIDI Learn (sur une commande)", "MIDI Learn / Clear MIDI / Cancel MIDI Learn"],
+        ["Plugin Size", "60 % · 75 % · 100 % · Default Size"],
+        ["Glow Intensity", "25 % · 50 % · 75 % · 100 % (Default)"],
+        ["Factory Presets", "les 9 presets d'usine (section 8)"],
+        ["Load / Save User Preset", "User 1 … 9"],
+        ["Settings", "Output Type : Mono Compatible · Dual Stereo (OUT2 inversée)"],
+        ["MIDI", "Learn x8 · Latching / Momentary · Cancel / Clear All MIDI Assignments"]]
 f += [Spacer(1, 1 * mm),
       side([table(menu, [38 * mm, W - 38 * mm - 70 * mm])], [img(menus_img, 66 * mm), P("Menu du clic droit et sous-menu Glow : il s'ouvre là où vous cliquez.", "small")], W - 70 * mm)]
 f += [KeepTogether([Spacer(1, 2 * mm), img(bar_img, 90 * mm), P("La pastille : barre de presets au repos, ligne d'état pendant un réglage.", "small")])]
@@ -248,14 +249,14 @@ pre = [["PC", "Preset", "SPEED", "DEPTH", "DELAY", "REGEN.", "MODE", "KRAZY", "C
       [[str(i + 1), "<b>" + n + "</b>", a, b, c, d, m, k, t] for i, (n, a, b, c, d, m, k, t) in enumerate(FACTORY)]
 f += [P("8. Presets", "h1"),
       P("Les 9 presets d'usine (réglages notés de 0 à 10, comme sur la pédale) sont des programmes VST3 : ils apparaissent dans le menu des presets du DAW, "
-        "sous les flèches et le nom de la barre de presets, et sous clic droit &gt; Factory presets. Clic droit &gt; <b>Save user preset</b> enregistre "
+        "sous les flèches et le nom de la barre de presets, et sous clic droit &gt; Factory Presets. Clic droit &gt; <b>Save User Preset</b> enregistre "
         "jusqu'à 9 presets personnels, communs à toutes les instances."),
       KeepTogether([table(pre, [9 * mm, 28 * mm, 15 * mm, 15 * mm, 15 * mm, 15 * mm, 17 * mm, 17 * mm, W - 131 * mm])]),
       P("<b>My Road</b> recrée l'intro de « My Way » (Limp Bizkit, 2000), jouée sur cette pédale : MODE Chorus, KRAZY Wack'd, Speed 95,6 % · "
         "Depth 1,6 % · Delay Time 73,5 % · Regen 12,3 %. Sur le disque, le son passe ensuite dans un écho à bande et un ampli clair.", "small")]
 
 f += [P("9. Conseils d'utilisation", "h1")]
-f += bullets(["<b>Chaîne Reaper</b> : laissez la sortie <b>Mono compatible</b> et placez Wack'd avant la simulation d'ampli (Ampire, Impulse…), comme une pédale. "
+f += bullets(["<b>Chaîne Reaper</b> : laissez la sortie <b>Mono Compatible</b> et placez Wack'd avant la simulation d'ampli (Ampire, Impulse…), comme une pédale. "
               "Pour la vraie stéréo inversée, passez en <b>Dual stereo</b> et placez le plugin après l'ampli.",
               "<b>7 cordes / accordages graves</b> : en Flanger, gardez REGEN. modéré sur les riffs graves ; le chorus en Normal garde le signal direct, la fondamentale "
               "reste ferme. Le mode Wack'd coupe le direct : réservez-le aux accords et aux effets.",
@@ -271,7 +272,7 @@ tech = [["Format", "VST3 - Windows 64 bits, macOS universel (Apple Silicon + Int
         ["Réinjection", "jusqu'à 95 %, saturation douce, anti-DC, amortissement des aigus"],
         ["Presets", "9 usine (programmes VST3) + 9 utilisateur"],
         ["MIDI", "MIDI Learn sur les 8 commandes, aucun CC assigné par défaut, Program Change 1-9"],
-        ["Fenêtre", "Plugin size 60 % / 75 % / 100 %, taille par défaut au choix, jamais moins de 60 %, jusqu'à 150 % par le coin ; Glow 25 - 100 %"],
+        ["Fenêtre", "Plugin Size 60 % / 75 % / 100 %, taille par défaut au choix, jamais moins de 60 %, jusqu'à 150 % par le coin ; Glow 25 - 100 %"],
         ["Stabilité Windows", "anti-gel v2 : le thread audio n'appelle jamais l'hôte, rafraîchissement piloté par un timer avec chien de garde"]]
 f += [KeepTogether([P("10. Caractéristiques techniques", "h1"), table(tech, [30 * mm, W - 30 * mm], header=False)])]
 

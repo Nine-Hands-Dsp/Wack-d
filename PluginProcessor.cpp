@@ -17,8 +17,6 @@ static const wiga::PresetData factoryPresets[] =
     { "Wack'd Vibrato",        4.0f, 4.0f, 3.0f, 0.0f, 0, 1 },
     { "Korny Chirps",          7.0f, 6.0f, 2.0f, 7.0f, 1, 1 },
     { "Ring Mod Madness",      9.5f, 7.0f, 5.0f, 3.0f, 0, 1 },
-    // Intro de « My Way » (Limp Bizkit, 2000), reglages releves par l'utilisateur :
-    // Speed 95,6 % · Depth 1,6 % · Delay 73,5 % · Regen 12,3 % · Chorus · Wack'd
     { "My Road",               9.56f, 0.16f, 7.35f, 1.23f, 0, 1 },
 };
 
@@ -40,14 +38,14 @@ const WackdAudioProcessor::LearnDef& WackdAudioProcessor::learnDef (int i)
         { "mode",   "Mode",              ccMode,       learnToggle,     2 },   // >= 64 : Flanger
         { "krazy",  "Krazy",             ccKrazy,      learnToggle,     2 },   // >= 64 : Wack'd
         { "active", "Bypass",            ccFootswitch, learnFootswitch, 0 },   // >= 64 ON, < 64 OFF
-        { "active", "Bypass toggle",     ccFootToggle, learnFootToggle, 0 },   // chaque appui inverse l'etat
+        { "active", "Bypass Toggle",     ccFootToggle, learnFootToggle, 0 },   // chaque appui inverse l'etat
     };
     return defs[juce::jlimit (0, numLearn - 1, i)];
 }
 
 void WackdAudioProcessor::clearMidiMap()
 {
-    for (int i = 0; i < numLearn; ++i) ccMap[i].store (-1);
+    for (int i = 0; i < numLearn; ++i) { ccMap[i].store (-1); resetCcRange (i); }
 }
 
 //==============================================================================
@@ -105,7 +103,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout WackdAudioProcessor::createL
     // Sortie : 0 = stereo compatible mono (par defaut, utilisable avant un simulateur
     // d'ampli mono), 1 = stereo d'origine (OUT2 = direct - effet, a placer apres).
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "stereo", 1 }, "Output",
-                                                         StringArray { "Mono compatible", "Dual stereo (INV)" }, 0));
+                                                         StringArray { "Mono Compatible", "Dual Stereo (INV)" }, 0));
 
     return { p.begin(), p.end() };
 }
@@ -142,11 +140,13 @@ void WackdAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     fbLP = 0.0f;
 
     smoothCoef = (float) (1.0 - std::exp (-1.0 / (0.030 * sr))); // ~30 ms
+    cfgStep    = (float) (1.0 / (0.006 * sr));                     // fondu de 6 ms au changement de MODE / KRAZY
+    cfgInit    = false;
     activeCoef = (float) (1.0 - std::exp (-1.0 / (0.010 * sr))); // ~10 ms
 
     smActive = pActive->load() > 0.5f ? 1.0f : 0.0f;
 
-    for (auto* f : { &preFilterA, &preFilterB, &postFilterA, &postFilterB, &postFilterC, &postFilterD })
+    for (auto* f : { &preFilterA, &postFilterA, &postFilterB, &postFilterC, &postFilterD })
     {
         f->reset();
         f->setLowpass (sr, 9000.0);
@@ -212,7 +212,6 @@ void WackdAudioProcessor::handleMidi (juce::MidiBuffer& midi)
         {
             const int cc = m.getControllerNumber();
             const int v  = m.getControllerValue();
-            const float knobValue = (float) v / 127.0f * 10.0f;
 
             // MIDI Learn : le premier CC recu est affecte a la commande visee (il n'agit pas sur le son)
             const int lt = learnTarget.load();
@@ -221,6 +220,7 @@ void WackdAudioProcessor::handleMidi (juce::MidiBuffer& midi)
                 for (int j = 0; j < numLearn; ++j)
                     if (j != lt && ccMap[j].load() == cc) ccMap[j].store (-1);   // numero deja pris : l'autre commande est desassignee
                 ccMap[lt].store (cc);
+                resetCcRange (lt);
                 prevFsCC[lt] = v;
                 lastLearned.store (lt);
                 learnTarget.store (-1);
@@ -237,11 +237,27 @@ void WackdAudioProcessor::handleMidi (juce::MidiBuffer& midi)
                 const auto& d = learnDef (ctl);
                 switch (d.type)
                 {
-                    case learnContinuous: setParamFromAudio (d.id, knobValue); break;
+                    case learnContinuous:
+                    {
+                        // pedale d'expression : sa course reelle est apprise (0 et 100 % exacts meme si elle
+                        // n'envoie que 2 a 116), avec une petite zone morte a chaque butee
+                        ccLo[ctl] = juce::jmin (ccLo[ctl], v);
+                        ccHi[ctl] = juce::jmax (ccHi[ctl], v);
+                        float x = (float) v / 127.0f;
+                        if (ccHi[ctl] - ccLo[ctl] >= 48)
+                            x = (float) (v - ccLo[ctl]) / (float) (ccHi[ctl] - ccLo[ctl]);
+                        x = juce::jlimit (0.0f, 1.0f, (x - 0.015f) / 0.97f);
+                        setParamFromAudio (d.id, x * 10.0f);
+                        break;
+                    }
                     case learnToggle:
+                        setParamFromAudio (d.id, v >= 64 ? 1.0f : 0.0f);
+                        break;
                     case learnFootswitch:
-                        if (true) setParamFromAudio (d.id, v >= 64 ? 1.0f : 0.0f);   // latching
-                        else if (v >= 64 && prevFsCC[ctl] < 64) setParamFromAudio (d.id, queuedOrCurrent (d.id, pActive) > 0.5f ? 0.0f : 1.0f);
+                        if (! midiFsMomentary.load (std::memory_order_relaxed))
+                            setParamFromAudio (d.id, v >= 64 ? 1.0f : 0.0f);                   // a accrochage : 127 = on, 0 = off
+                        else if (v >= 64 && prevFsCC[ctl] < 64)                                 // momentane : chaque appui inverse
+                            setParamFromAudio (d.id, queuedOrCurrent (d.id, pActive) > 0.5f ? 0.0f : 1.0f);
                         break;
                     case learnFootToggle:
                         if (v >= 64 && prevFsCC[ctl] < 64)
@@ -265,16 +281,11 @@ void WackdAudioProcessor::handleMidi (juce::MidiBuffer& midi)
 }
 
 //==============================================================================
-// Traitement audio (v1.5) — modele
-//  - LFO IC5 (integrateur + trigger de Schmitt) : triangle. SPEED = VR1 500 kC (log)
-//    + R56 5 k -> plage ~1:100. Le switch MODE (SW1) commute les condensateurs de
-//    temporisation : plages differentes en chorus et en flanger.
-//  - KRAZY (SW2) injecte une modulation fixe via R44 47 k (independante de DEPTH),
-//    accelere le LFO, coupe le signal direct et assombrit l'effet.
-//  - DELAY TIME (VR3 10 kB + R69/R70) fixe l'horloge de la M50198 = retard de base.
-//  - Sommateurs IC3/IC2 a 47 k : direct et effet a poids egal ; OUT2 inverse l'effet.
-//  - Chorus : triangle arrondi ; flanger : balayage exponentiel du retard
-//    (J. O. Smith, « Physical Audio Signal Processing », Flanger).
+// Traitement audio
+//  - LFO triangle, SPEED logarithmique (plage 1:100), plages differentes en chorus et en flanger.
+//  - KRAZY Wack'd : modulation fixe ajoutee (independante de DEPTH), LFO plus rapide, direct coupe, aigus attenues.
+//  - DELAY TIME : retard de base. Direct et effet a poids egal ; sortie droite au choix (mono compatible / inversee).
+//  - Chorus : triangle arrondi ; flanger : balayage exponentiel du retard.
 //==============================================================================
 void WackdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
@@ -288,14 +299,29 @@ void WackdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     if (numSamples == 0 || delayLine.empty())
         return;
 
+    const bool dualStereo = pStereo->load (std::memory_order_relaxed) > 0.5f;
+    const bool reqFlanger = pMode->load (std::memory_order_relaxed)  > 0.5f;
+    const bool reqWackd   = pKrazy->load (std::memory_order_relaxed) > 0.5f;
+
+    // MODE / KRAZY : la nouvelle configuration n'est appliquee qu'une fois l'effet eteint (fondu de 6 ms),
+    // le retard et le LFO repartent directement a leurs nouvelles valeurs : aucun clic ni balayage parasite
+    bool snapNow = false;
+    if (! cfgInit) { appliedFlanger = reqFlanger; appliedWackd = reqWackd; cfgInit = true; cfgGain = 1.0f; snapNow = true; }
+    if (reqFlanger != appliedFlanger || reqWackd != appliedWackd) cfgFadeDown = true;
+    if (cfgFadeDown && cfgGain <= 0.0f)
+    {
+        appliedFlanger = reqFlanger; appliedWackd = reqWackd;
+        cfgFadeDown = false; snapNow = true;
+    }
+
     const float sp = pSpeed->load (std::memory_order_relaxed) / 10.0f;
     const float dp = pDepth->load (std::memory_order_relaxed) / 10.0f;
     const float dl = pDelay->load (std::memory_order_relaxed) / 10.0f;
     const float rg = pRegen->load (std::memory_order_relaxed) / 10.0f;
-    const bool flanger   = pMode->load (std::memory_order_relaxed)   > 0.5f;
-    const bool wackd     = pKrazy->load (std::memory_order_relaxed)  > 0.5f;
+    const bool flanger   = appliedFlanger;
+    const bool wackd     = appliedWackd;
     const bool active    = pActive->load (std::memory_order_relaxed) > 0.5f;
-    const bool cf7Stereo = pStereo->load (std::memory_order_relaxed) > 0.5f;
+
 
     // --- SPEED (triangle, plage 1:100 en Normal) -------------------------------------
     double rate;
@@ -304,7 +330,7 @@ void WackdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     else         rate = flanger ? 0.30 * std::pow (66.7, (double) sp)     // 0,3  .. 20 Hz
                                 : 0.60 * std::pow (66.7, (double) sp);    // 0,6  .. 40 Hz
 
-    // --- DEPTH : en Wack'd, R44 ajoute une modulation fixe -------------------------------
+    // --- DEPTH : en Wack'd, une modulation fixe s'ajoute -------------------------------
     const double eff = wackd ? 0.35 + 0.65 * dp : (double) dp;
 
     double baseMs, excMs, cutoff, regenMax, dryG, wetG;
@@ -352,6 +378,11 @@ void WackdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const float targetRegen = (float) (std::pow ((double) rg, 0.7) * regenMax);
     const float targetAct   = active ? 1.0f : 0.0f;
 
+    if (snapNow)
+    {
+        smRate = (float) rate; smBaseMs = (float) baseMs; smRangeMs = (float) excMs;
+        smRegen = targetRegen; smCutoff = (float) cutoff;
+    }
     smCutoff += (float) (cutoff - smCutoff) * 0.4f;
     preFilterA.setLowpass  (sr, smCutoff * 1.3, 0.707);
     postFilterA.setLowpass (sr, smCutoff, 0.54);
@@ -413,7 +444,8 @@ void WackdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         smDry     += ((float) dryG   - smDry)     * smoothCoef;
         smWet     += ((float) wetG   - smWet)     * smoothCoef;
         smActive  += (targetAct      - smActive)  * activeCoef;
-        smStereo  += ((cf7Stereo ? 1.0f : 0.0f) - smStereo) * activeCoef;
+        smStereo  += ((dualStereo ? 1.0f : 0.0f) - smStereo) * activeCoef;
+        cfgGain = cfgFadeDown ? juce::jmax (0.0f, cfgGain - cfgStep) : juce::jmin (1.0f, cfgGain + cfgStep);
 
         lfoPhase += smRate / sr;
         if (lfoPhase >= 1.0) lfoPhase -= std::floor (lfoPhase);
@@ -445,33 +477,34 @@ void WackdAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         fbLP  = fbDcY + dampCoef * (fbLP - fbDcY);
         feedback = fbLP;
 
-        const float dry = in * smDry;
-        const float wL  = wetL * smWet;
+        // direct : chaque canal garde son image (une source stereo reste stereo) ; effet : depuis la somme mono
+        const float dryLs = dryL[i] * smDry, dryRs = dryR[i] * smDry;
+        const float wL  = wetL * smWet * cfgGain;
+        const float w2  = wet2 * smWet * cfgGain;
 
         // Droite :
         //  - Dual stereo : OUT2 = direct - effet (d'origine ; s'annule si la piste est sommee en mono)
         //  - compatible mono : Normal = direct + 2e lecture a 90 deg ; Wack'd = identique a gauche
         const float wackdAmt = 1.0f - juce::jlimit (0.0f, 1.0f, smDry / 0.70f);
-        const float rMono = dry + (wet2 * smWet) * (1.0f - wackdAmt) + wL * wackdAmt;
-        const float rCf7  = dry - wL;
-        const float right = rMono * (1.0f - smStereo) + rCf7 * smStereo;
+        const float rMono = dryRs + w2 * (1.0f - wackdAmt) + wL * wackdAmt;
+        const float rInv  = dryRs - wL;
+        const float right = rMono * (1.0f - smStereo) + rInv * smStereo;
 
         const float a = smActive;
         if (outR != nullptr)
         {
-            outL[i] = dryL[i] * (1.0f - a) + safety (dry + wL) * a;
-            outR[i] = dryR[i] * (1.0f - a) + safety (right)    * a;
+            outL[i] = dryL[i] * (1.0f - a) + safety (dryLs + wL) * a;
+            outR[i] = dryR[i] * (1.0f - a) + safety (right)      * a;
         }
         else
         {
-            outL[i] = dryL[i] * (1.0f - a) + safety (dry + wL) * a;
+            outL[i] = dryL[i] * (1.0f - a) + safety (in * smDry + wL) * a;
         }
     }
 
     for (int ch = 2; ch < outChans; ++ch)
         buffer.clear (ch, 0, numSamples);
 
-    lfoDisplay = (float) lfoPhase;
 }
 
 //==============================================================================
@@ -570,7 +603,7 @@ bool WackdAudioProcessor::loadUserPreset (int slot)
             setParam ("speed", (float) e->getDoubleAttribute ("speed", 3.0));
             setParam ("depth", (float) e->getDoubleAttribute ("depth", 5.0));
             setParam ("delay", (float) e->getDoubleAttribute ("delay", 4.0));
-            setParam ("regen", (float) e->getDoubleAttribute ("regen", 0.0));
+            setParam ("regen", (float) e->getDoubleAttribute ("regen", 1.0));
             setParam ("mode",  (float) e->getIntAttribute ("mode", 0));
             setParam ("krazy", (float) e->getIntAttribute ("krazy", 0));
             currentPreset = 100 + slot;

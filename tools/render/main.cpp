@@ -8,6 +8,39 @@ int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
     const String out = argc > 1 ? argv[1] : ".";
+    if (argc > 2 && String (argv[2]) == "dsp")
+    {
+        // controle du son : saut maximal d'un echantillon a l'autre autour d'un changement de MODE / KRAZY,
+        // image stereo du direct, niveau de crete
+        auto test = [] (const char* id, float from, float to, bool krazy)
+        {
+            WackdAudioProcessor pr; pr.setPlayConfigDetails (2, 2, 48000.0, 256); pr.prepareToPlay (48000.0, 256);
+            auto setp = [&] (const char* pid, float v) { auto* q = pr.apvts.getParameter (pid); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
+            setp ("krazy", krazy ? 1.f : 0.f); setp (id, from);
+            juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; double ph = 0; float prev = 0, maxJump = 0, peak = 0;
+            for (int blk = 0; blk < 400; ++blk)
+            {
+                for (int i = 0; i < 256; ++i) { const float x = 0.5f * (float) std::sin (ph); ph += 2 * juce::MathConstants<double>::pi * 220.0 / 48000.0; b.setSample (0, i, x); b.setSample (1, i, x); }
+                if (blk == 200) setp (id, to);
+                pr.processBlock (b, m);
+                for (int i = 0; i < 256; ++i) { const float y = b.getSample (0, i); if (blk > 150 && blk < 260) maxJump = juce::jmax (maxJump, std::abs (y - prev)); prev = y; peak = juce::jmax (peak, std::abs (y)); }
+            }
+            std::printf ("%-6s %.0f->%.0f krazy=%d : saut max %.4f (sinus 220 Hz : 0.014 sans clic), crete %.3f\n", id, from, to, (int) krazy, maxJump, peak);
+        };
+        test ("mode", 0, 0, false); test ("mode", 1, 1, false); test ("mode", 0, 1, false); test ("mode", 1, 0, false); test ("mode", 0, 1, true); test ("krazy", 0, 1, false); test ("krazy", 1, 0, false);
+        // image stereo du direct : gauche seule en entree -> la droite ne doit contenir que l'effet
+        WackdAudioProcessor pr; pr.setPlayConfigDetails (2, 2, 48000.0, 256); pr.prepareToPlay (48000.0, 256);
+        auto* dq = pr.apvts.getParameter ("depth"); dq->setValueNotifyingHost (0.0f);
+        juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; double ph = 0; double eL = 0, eR = 0;
+        for (int blk = 0; blk < 200; ++blk)
+        {
+            for (int i = 0; i < 256; ++i) { b.setSample (0, i, 0.5f * (float) std::sin (ph)); b.setSample (1, i, 0.0f); ph += 0.0288; }
+            pr.processBlock (b, m);
+            if (blk > 100) for (int i = 0; i < 256; ++i) { eL += b.getSample (0, i) * b.getSample (0, i); eR += b.getSample (1, i) * b.getSample (1, i); }
+        }
+        std::printf ("entree a gauche seule : droite / gauche = %.2f (direct garde sa place, effet au centre)\n", std::sqrt (eR / eL));
+        return 0;
+    }
     WackdAudioProcessor proc;
     proc.prepareToPlay (48000.0, 256);
     std::unique_ptr<AudioProcessorEditor> ed (proc.createEditor());

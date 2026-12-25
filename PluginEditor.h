@@ -87,11 +87,13 @@ private:
     juce::Typeface::Ptr regularFace, mediumFace, semiFace, boldFace;
     std::unique_ptr<juce::Drawable> logo;
     juce::Path printPath;                       // serigraphie (unites du plugin)
-    juce::Rectangle<float> labelHit[4];         // CHORUS, FLANGER, NORMAL, WACK'D
+    juce::Rectangle<float> labelHit[4];
+    juce::Path labelPath[4];                   // CHORUS, FLANGER, NORMAL, WACK'D (encre selon la position)         // CHORUS, FLANGER, NORMAL, WACK'D
 
     juce::Image background, bgScaled, ledImg[2], barsImg[2], haloImg[2], bloomImg[2], slideImg[2];
+    juce::Image ledS[2], barsS[2], haloS[2], bloomS[2], slideS[2];   // memes images a la taille physique (bords nets)
     int cacheW = 0, cacheH = 0;
-    float cacheScale = 0.0f, forcedScale = 0.0f;
+    float cacheScale = 0.0f, forcedScale = 0.0f, paintScale = 0.0f;
     int resizeSettle = 0;
     void* lastPeer = nullptr;
     double lastPaintMs = 0.0, repaintAskedMs = 0.0, lastScaleCheckMs = 0.0, lastRendererCheckMs = 0.0, lastGlowCheckMs = 0.0;
