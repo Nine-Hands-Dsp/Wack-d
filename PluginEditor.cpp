@@ -74,8 +74,8 @@ WackdAudioProcessorEditor::WackdAudioProcessorEditor (WackdAudioProcessor& p)
     for (int i = 0; i < 4; ++i) lastKnob[i] = value (knobIds[i]);
     lastMode = flag ("mode"); lastKrazy = flag ("krazy"); lastOn = flag ("active"); lastStereo = flag ("stereo");
     for (auto& b : dBars) b = -1.0f;
-    snapshotPreset();
-    lastPreset = proc.currentPreset.load();
+    lastPresetCounter = proc.presetCounter.load();
+    presetText = presetLine();
     settleForCapture();
     startTimerHz (30);
 }
@@ -208,7 +208,7 @@ void WackdAudioProcessorEditor::settleForCapture()
     meterLevel = ledLevel > 0.5f ? jlimit (0.0f, 1.0f, level) : 0.0f;
     for (int i = 0; i < numBars; ++i) barFill[i] = jlimit (0.0f, 1.0f, meterLevel * (float) numBars - (float) i);
     presetText = presetLine();
-    statusAlpha = Time::getMillisecondCounterHiRes() < statusUntil ? 1.0f : 0.0f;
+    statusAlpha = Time::getMillisecondCounterHiRes() < statusUntil && statusText.isNotEmpty() ? 1.0f : 0.0f;
     repaint();
 }
 
@@ -268,38 +268,10 @@ String WackdAudioProcessorEditor::knobText (int i) const
     return s;
 }
 
-void WackdAudioProcessorEditor::snapshotPreset()
-{
-    const char* ids[6] = { "speed", "depth", "delay", "regen", "mode", "krazy" };
-    for (int i = 0; i < 6; ++i) presetSnap[i] = value (ids[i]);
-}
-
-bool WackdAudioProcessorEditor::editedSincePreset() const
-{
-    const char* ids[6] = { "speed", "depth", "delay", "regen", "mode", "krazy" };
-    const int cp = proc.currentPreset.load();
-    if (cp >= 0 && cp < WackdAudioProcessor::getNumFactoryPresets())
-    {
-        // preset d'usine : compare aux valeurs du preset (quelle que soit la facon dont il a ete charge)
-        const auto& fp = WackdAudioProcessor::getFactoryPreset (cp);
-        const float ref[6] = { fp.speed, fp.depth, fp.delay, fp.regen, (float) fp.mode, (float) fp.krazy };
-        for (int i = 0; i < 6; ++i)
-            if (std::abs (value (ids[i]) - ref[i]) > 0.006f) return true;
-        return false;
-    }
-    for (int i = 0; i < 6; ++i)
-        if (std::abs (value (ids[i]) - presetSnap[i]) > 0.006f) return true;
-    return false;
-}
 
 String WackdAudioProcessorEditor::presetLine() const
 {
-    const int cp = proc.currentPreset.load();
-    if (cp < 0 || editedSincePreset()) return "Edited";
-    if (cp < WackdAudioProcessor::getNumFactoryPresets())
-        return String (cp + 1) + "  " + WackdAudioProcessor::getFactoryPreset (cp).name;
-    if (cp > 100) return "User " + String (cp - 100);
-    return "Edited";
+    return proc.presets.line (proc.currentPreset.load(), WackdAudioProcessor::getNumFactoryPresets(), [] (int i) { return String (i + 1) + "  " + WackdAudioProcessor::getFactoryPreset (i).name; });
 }
 
 void WackdAudioProcessorEditor::flash (const String& t, double seconds)
@@ -322,29 +294,12 @@ void WackdAudioProcessorEditor::loadFactory (int i)
 {
     proc.applyFactoryPreset (i);
     proc.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true));
-    snapshotPreset();
-    lastPreset = proc.currentPreset.load();
-    for (int j = 0; j < 4; ++j) lastKnob[j] = value (knobIds[j]);
-    lastMode = flag ("mode"); lastKrazy = flag ("krazy");
 }
 
-void WackdAudioProcessorEditor::loadUser (int slot)
-{
-    if (proc.loadUserPreset (slot))
-    {
-        snapshotPreset();
-        lastPreset = proc.currentPreset.load();
-        for (int j = 0; j < 4; ++j) lastKnob[j] = value (knobIds[j]);
-        lastMode = flag ("mode"); lastKrazy = flag ("krazy");
-    }
-}
 
 void WackdAudioProcessorEditor::stepPreset (int delta)
 {
-    const int n = WackdAudioProcessor::getNumFactoryPresets();
-    int cp = proc.currentPreset.load();
-    if (cp < 0 || cp >= n) cp = delta > 0 ? -1 : 0;
-    loadFactory ((cp + delta + n) % n);
+    userPresets.step (delta, proc.currentPreset.load(), WackdAudioProcessor::getNumFactoryPresets(), [this] (int i) { loadFactory (i); });
 }
 
 //==============================================================================
@@ -367,6 +322,7 @@ void WackdAudioProcessorEditor::timerCallback()
     const double now = Time::getMillisecondCounterHiRes();
     if (getPeer() != lastPeer || now - lastRendererCheckMs > 1000.0) { lastRendererCheckMs = now; useSoftwareRenderer(); }
     hostLock.track (*this);
+    sizeKeeper.tick (*this, getHeight(), [this] { return sizeHeight (NineHandsWindow::openIndex ("Wackd", proc.uiSizeIdx.load(), numSizes)); }, [this] (int h) { setWindowHeight (h); });
     if (resizeSettle > 0 && --resizeSettle == 0) rebuildCaches();
     else if (resizeSettle == 0 && now - lastScaleCheckMs > 250.0)
     {
@@ -386,9 +342,9 @@ void WackdAudioProcessorEditor::timerCallback()
     }
 
     // ---- reglages qui changent (souris, automation, MIDI) -> ligne d'etat ; chargement de preset -> barre seulement
-    const int cp = proc.currentPreset.load();
-    const bool presetLoaded = cp != lastPreset;
-    if (presetLoaded) { lastPreset = cp; snapshotPreset(); }
+    const int pc = proc.presetCounter.load();
+    const bool presetLoaded = pc != lastPresetCounter;
+    if (presetLoaded) { lastPresetCounter = pc; statusUntil = 0.0; }       // preset charge : son nom tout de suite
     const bool mode = flag ("mode"), krazy = flag ("krazy"), on = flag ("active"), stereo = flag ("stereo");
     for (int i = 0; i < 4; ++i)
     {
@@ -396,13 +352,14 @@ void WackdAudioProcessorEditor::timerCallback()
         if (std::abs (v - lastKnob[i]) > 1.0e-4f)
         {
             lastKnob[i] = v;
-            if (! presetLoaded) { meterKnob = i; flash (knobText (i)); }
+            if (! presetLoaded) { meterKnob = i; flash (knobText (i)); proc.currentPreset = NineHandsPresets::editedIndex; }       // son nom reste affiche, suivi de « * »
         }
     }
     if (! presetLoaded)
     {
         if (mode != lastMode)   flash (String ("MODE  ") + (mode ? "Flanger" : "Chorus"));
         if (krazy != lastKrazy) flash (String ("KRAZY  ") + (krazy ? "Wack'd" : "Normal"));
+        if (mode != lastMode || krazy != lastKrazy) proc.currentPreset = NineHandsPresets::editedIndex;
     }
     if (on != lastOn)         flash (on ? "Effect On" : "Bypass", 1.6);
     if (stereo != lastStereo) flash (stereo ? "Output  Dual Stereo (INV)" : "Output  Mono Compatible");
@@ -413,9 +370,7 @@ void WackdAudioProcessorEditor::timerCallback()
     if (const int learned = proc.lastLearned.exchange (-1); learned >= 0)
         flash (String (WackdAudioProcessor::learnDef (learned).name) + " = CC " + String (proc.ccMap[learned].load()));
 
-    // ligne d'etat et nom du preset ne sont jamais affiches ensemble : la ligne d'etat remplace le nom tout de suite,
-    // puis le nom revient ~2,5 s apres le dernier reglage (aucun fondu croise, donc aucun scintillement)
-    statusAlpha = now < statusUntil ? 1.0f : 0.0f;
+    statusAlpha = now < statusUntil && statusText.isNotEmpty() ? 1.0f : 0.0f;       // la ligne d'etat remplace le nom du preset (sans fondu, jamais d'ecran vide) ; les fleches restent
     presetText = presetLine();
 
     // ---- lumieres
@@ -579,30 +534,24 @@ void WackdAudioProcessorEditor::drawBar (Graphics& g)
     const bool barHot = hover == Hit::presetPrev || hover == Hit::presetName || hover == Hit::presetNext;
     const float rad = r.getHeight() * 0.5f;
     g.setColour (pillOut);  g.fillRoundedRectangle (r.expanded (1.5f), rad + 1.5f);
-    g.setColour (pillRim.brighter (barHot && statusAlpha <= 0.0f ? 0.5f : 0.0f));
+    g.setColour (pillRim.brighter (barHot ? 0.5f : 0.0f));
     g.fillRoundedRectangle (r.expanded (0.5f), rad + 0.5f);
     g.setColour (pillFace); g.fillRoundedRectangle (r, rad);
 
     g.setFont (Font (FontOptions (mediumFace).withPointHeight (layout::presetFont)));
-    if (statusAlpha > 0.0f)
-    {
-        g.setColour (pillInk.withAlpha (statusAlpha));
-        g.drawFittedText (statusText, r.reduced (rad, 0.0f).translated (0.0f, 1.0f).toNearestInt(), Justification::centred, 1, 0.6f);
-    }
-    const float a = 1.0f - statusAlpha;
-    if (a <= 0.0f) return;
     auto arrow = [&] (Rectangle<float> ar, bool left, bool hot)
     {
         Path p; const auto c = ar.getCentre(); const float sz = 5.5f;
         if (left) p.addTriangle (c.x - sz * 0.8f, c.y, c.x + sz * 0.6f, c.y - sz, c.x + sz * 0.6f, c.y + sz);
         else      p.addTriangle (c.x + sz * 0.8f, c.y, c.x - sz * 0.6f, c.y - sz, c.x - sz * 0.6f, c.y + sz);
-        g.setColour ((hot ? Colours::white : pillArrow).withAlpha (a));
+        g.setColour (hot ? Colours::white : pillArrow);
         g.fillPath (p);
     };
     arrow (r.withWidth (arrowW), true, hover == Hit::presetPrev);
     arrow (r.withTrimmedLeft (r.getWidth() - arrowW), false, hover == Hit::presetNext);
-    g.setColour (pillInk.withAlpha ((hover == Hit::presetName ? 1.0f : 0.94f) * a));
-    g.drawFittedText (presetText, r.reduced (arrowW, 0.0f).translated (0.0f, 1.0f).toNearestInt(), Justification::centred, 1, 0.7f);
+    const bool status = statusAlpha > 0.0f;                    // la ligne d'etat remplace le nom du preset entre les fleches
+    g.setColour (pillInk.withAlpha (status ? 1.0f : hover == Hit::presetName ? 1.0f : 0.94f));
+    g.drawFittedText (status ? statusText : presetText, r.reduced (arrowW, 0.0f).translated (0.0f, 1.0f).toNearestInt(), Justification::centred, 1, 0.6f);
 }
 
 //==============================================================================
@@ -642,11 +591,7 @@ void WackdAudioProcessorEditor::mouseDown (const MouseEvent& e)
                          : (h == Hit::krazy || h == Hit::krazyL || h == Hit::krazyR) ? 5 : h == Hit::foot ? 6 : -1);
         return;
     }
-    if (statusAlpha > 0.0f && layout::presetRect.contains (toUnits (e.position)))
-    {   // la ligne d'etat ne bloque pas : un clic fait revenir la barre de presets
-        statusUntil = 0.0;
-        return;
-    }
+    if (layout::presetRect.contains (toUnits (e.position))) statusUntil = 0.0;       // la ligne d'etat ne bloque pas les clics
     switch (h)
     {
         case Hit::mode:   setParam ("mode",  flag ("mode")  ? 0.0f : 1.0f); break;
@@ -680,16 +625,10 @@ void WackdAudioProcessorEditor::mouseWheelMove (const MouseEvent& e, const Mouse
 //==============================================================================
 // Presets
 //==============================================================================
-static void addPresetItems (PopupMenu& factory, PopupMenu& load, PopupMenu& save, const WackdAudioProcessor& proc, int cp)
+static void addFactoryItems (PopupMenu& m, int cp)
 {
     for (int i = 0; i < WackdAudioProcessor::getNumFactoryPresets(); ++i)
-        NineHandsMenu::addItem (factory, 100 + i, String (i + 1) + ". " + WackdAudioProcessor::getFactoryPreset (i).name, NineHandsMenu::icoDot, true, cp == i);
-    for (int s = 1; s <= 9; ++s)
-    {
-        const bool exists = proc.hasUserPreset (s);
-        load.addItem (200 + s, "User " + String (s) + (exists ? "" : "  (Empty)"), exists, cp == 100 + s);
-        save.addItem (300 + s, "User " + String (s) + (exists ? "  (Overwrite)" : ""));
-    }
+        NineHandsMenu::addItem (m, 100 + i, String (i + 1) + ". " + WackdAudioProcessor::getFactoryPreset (i).name, NineHandsMenu::icoDot, true, cp == i);
 }
 
 void WackdAudioProcessorEditor::showPresetMenu()
@@ -697,26 +636,16 @@ void WackdAudioProcessorEditor::showPresetMenu()
     PopupMenu m;
     m.setLookAndFeel (&menuLnf);
     NineHandsMenu::addHeader (m, menuLnf.f, NineHandsMenu::icoPreset, menuAccent, "Presets", presetLine());
-    PopupMenu factory, load, save;
-    const int cp = editedSincePreset() ? -1 : proc.currentPreset.load();
-    addPresetItems (factory, load, save, proc, cp);
     m.addSectionHeader ("Factory Presets");
-    for (int i = 0; i < WackdAudioProcessor::getNumFactoryPresets(); ++i)
-        m.addItem (100 + i, String (i + 1) + ". " + WackdAudioProcessor::getFactoryPreset (i).name, true, cp == i);
+    addFactoryItems (m, proc.currentPreset.load());
     m.addSeparator();
-    m.addSubMenu ("Load User Preset", load);
-    m.addSubMenu ("Save User Preset", save);
+    userPresets.add (m, proc.currentPreset.load());
     const auto area = layout::presetRect.transformedBy (AffineTransform::scale (k())).getSmallestIntegerContainer();
-    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (area)),
+    m.showMenuAsync (NineHandsWindow::centredOn (m, menuLnf, localAreaToGlobal (area)),
         [safe = Component::SafePointer<WackdAudioProcessorEditor> (this)] (int r)
         {
-            if (safe == nullptr || r == 0) return;
-            if (r >= 100 && r < 200)      safe->loadFactory (r - 100);
-            else if (r > 200 && r < 300)  safe->loadUser (r - 200);
-            else if (r > 300 && r < 400)
-            {
-                if (safe->proc.saveUserPreset (r - 300)) { safe->snapshotPreset(); safe->lastPreset = safe->proc.currentPreset.load(); safe->flash ("Saved  User " + String (r - 300)); }
-            }
+            if (safe == nullptr || r == 0 || safe->userPresets.handle (r)) return;
+            if (r >= 100 && r < 200) safe->loadFactory (r - 100);
         });
 }
 
@@ -743,11 +672,10 @@ PopupMenu WackdAudioProcessorEditor::buildContextMenu (int learnIdx)
     }
 
     addHeader (menu, menuLnf.f, icoPedal, menuAccent, "Wack'd", "Chorus / Flanger  v" + String (JucePlugin_VersionString));
-    PopupMenu factory, load, save;
-    addPresetItems (factory, load, save, proc, editedSincePreset() ? -1 : proc.currentPreset.load());
+    PopupMenu factory;
+    addFactoryItems (factory, proc.currentPreset.load());
     menu.addSubMenu ("Factory Presets", factory);
-    menu.addSubMenu ("Load User Preset", load);
-    menu.addSubMenu ("Save User Preset", save);
+    userPresets.add (menu, proc.currentPreset.load());
     menu.addSeparator();
 
     PopupMenu outMenu;
@@ -784,7 +712,7 @@ void WackdAudioProcessorEditor::showContextMenu (int learnIdx)
     menu.showMenuAsync (PopupMenu::Options().withMousePosition(),       // toujours la ou l'on clique
         [safe = Component::SafePointer<WackdAudioProcessorEditor> (this)] (int r)
         {
-            if (safe == nullptr || r == 0) return;
+            if (safe == nullptr || r == 0 || safe->userPresets.handle (r)) return;
             auto& ed = *safe;
             auto& pr = ed.proc;
             int inst = pr.uiSizeIdx.load();
@@ -792,11 +720,6 @@ void WackdAudioProcessorEditor::showContextMenu (int learnIdx)
             if (sz >= 0) { pr.uiSizeIdx = inst; ed.setWindowHeight (sizeHeight (sz)); return; }
             if (const int pc = NineHandsWindow::handleGlow (r, "Wackd")) { ed.setGlowPercent (pc); ed.flash ("Glow  " + String (pc) + " %"); return; }
             if (r >= 100 && r < 200) ed.loadFactory (r - 100);
-            else if (r > 200 && r < 300)  ed.loadUser (r - 200);
-            else if (r > 300 && r < 400)
-            {
-                if (pr.saveUserPreset (r - 300)) { ed.snapshotPreset(); ed.lastPreset = pr.currentPreset.load(); ed.flash ("Saved  User " + String (r - 300)); }
-            }
             else if (r == 40 || r == 41) ed.setParam ("stereo", r == 41 ? 1.0f : 0.0f);
             else if (r == NineHandsWindow::idLatch)     pr.midiFsMomentary = false;
             else if (r == NineHandsWindow::idMomentary) pr.midiFsMomentary = true;

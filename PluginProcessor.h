@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include <vector>
+#include "NineHandsPresets.h"
 
 //==============================================================================
 // WACK'D (NINE HANDS | DSP) — chorus / flanger a retard numerique, mode Wack'd (vibrato rapide).
@@ -99,15 +100,16 @@ public:
     void applyFactoryPreset (int index);
 
     // Presets utilisateur (emplacements 1 a 9, sauvegardes sur le disque)
-    bool saveUserPreset (int slot);
-    bool loadUserPreset (int slot);
-    bool hasUserPreset (int slot) const;
-    static juce::File getUserPresetFile();
+    void writePreset (juce::XmlElement&) const;        // presets du dossier choisi (NineHandsPresets.h)
+    void readPreset (const juce::XmlElement&);
 
     // Informations pour la ligne d'etat de l'interface
     std::atomic<bool> midiFsMomentary { false };  // footswitch MIDI : false = latching (127 on / 0 off), true = bascule a chaque appui
-    std::atomic<int> uiSizeIdx { -1 };   // taille de fenetre choisie au menu pour ce projet (-1 = taille par defaut)
-    std::atomic<int> currentPreset { 0 };     // >=0 usine, 100+n utilisateur, -1 = modifie
+    std::atomic<int> uiSizeIdx { -1 };   // taille de fenetre choisie au menu de cette instance (-1 = taille par defaut)
+    std::atomic<int> currentPreset { 0 };     // 0.. usine, puis userIndex / editedIndex de NineHandsPresets.h
+    std::atomic<int> presetCounter { 0 };     // +1 a chaque preset charge : la fenetre affiche son nom tout de suite
+    NineHandsPresets::Library presets { "Wackd", [this] (juce::XmlElement& x) { writePreset (x); }, [this] (const juce::XmlElement& x) { readPreset (x); },
+                                        [this] { currentPreset = NineHandsPresets::userIndex; ++presetCounter; }, [] (NineHandsPresets::Library& l) { l.importSlots (l.appData().getChildFile ("Wackd").getChildFile ("UserPresets.xml")); } };
     std::atomic<int> lastMidiCC    { -1 };
     std::atomic<int> lastMidiValue { 0 };
     std::atomic<int> lastMidiProgram { -1 };

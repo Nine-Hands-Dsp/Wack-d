@@ -1,5 +1,4 @@
 #include "PluginProcessor.h"
-#include "NineHandsFolder.h"
 #include "PluginEditor.h"
 #include <cstring>
 
@@ -535,104 +534,42 @@ void WackdAudioProcessor::applyFactoryPreset (int index)
     setParam ("mode",  (float) p.mode);
     setParam ("krazy", (float) p.krazy);
     currentPreset = juce::jlimit (0, getNumFactoryPresets() - 1, index);
+    presets.noteFactory (currentPreset.load());
+    ++presetCounter;
 }
 
 //==============================================================================
 // Presets utilisateur
 //==============================================================================
-juce::File WackdAudioProcessor::getUserPresetFile()
+
+
+void WackdAudioProcessor::writePreset (juce::XmlElement& x) const
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-             .getChildFile (nhd::folderName())
-             .getChildFile ("Wackd")
-             .getChildFile ("UserPresets.xml");
+    x.setAttribute ("speed", (double) pSpeed->load());
+    x.setAttribute ("depth", (double) pDepth->load());
+    x.setAttribute ("delay", (double) pDelay->load());
+    x.setAttribute ("regen", (double) pRegen->load());
+    x.setAttribute ("mode",  pMode->load()  > 0.5f ? 1 : 0);
+    x.setAttribute ("krazy", pKrazy->load() > 0.5f ? 1 : 0);
 }
 
-bool WackdAudioProcessor::saveUserPreset (int slot)
+void WackdAudioProcessor::readPreset (const juce::XmlElement& x)
 {
-    if (slot < 1 || slot > 9)
-        return false;
-
-    auto file = getUserPresetFile();
-    file.getParentDirectory().createDirectory();
-
-    std::unique_ptr<juce::XmlElement> root;
-    if (file.existsAsFile())
-        root = juce::XmlDocument::parse (file);
-    if (root == nullptr || ! root->hasTagName ("UserPresets"))
-        root = std::make_unique<juce::XmlElement> ("UserPresets");
-
-    for (auto* e = root->getFirstChildElement(); e != nullptr; e = e->getNextElement())
-    {
-        if (e->getIntAttribute ("slot") == slot)
-        {
-            root->removeChildElement (e, true);
-            break;
-        }
-    }
-
-    auto* e = root->createNewChildElement ("Preset");
-    e->setAttribute ("slot",  slot);
-    e->setAttribute ("speed", (double) pSpeed->load());
-    e->setAttribute ("depth", (double) pDepth->load());
-    e->setAttribute ("delay", (double) pDelay->load());
-    e->setAttribute ("regen", (double) pRegen->load());
-    e->setAttribute ("mode",  pMode->load()  > 0.5f ? 1 : 0);
-    e->setAttribute ("krazy", pKrazy->load() > 0.5f ? 1 : 0);
-
-    const bool ok = root->writeTo (file);
-    if (ok)
-        currentPreset = 100 + slot;
-    return ok;
+    setParam ("speed", (float) x.getDoubleAttribute ("speed", 3.0));
+    setParam ("depth", (float) x.getDoubleAttribute ("depth", 5.0));
+    setParam ("delay", (float) x.getDoubleAttribute ("delay", 4.0));
+    setParam ("regen", (float) x.getDoubleAttribute ("regen", 0.0));
+    setParam ("mode",  (float) x.getIntAttribute ("mode", 0));
+    setParam ("krazy", (float) x.getIntAttribute ("krazy", 0));
 }
 
-bool WackdAudioProcessor::loadUserPreset (int slot)
-{
-    const auto file = getUserPresetFile();
-    if (! file.existsAsFile())
-        return false;
-
-    auto root = juce::XmlDocument::parse (file);
-    if (root == nullptr)
-        return false;
-
-    for (auto* e = root->getFirstChildElement(); e != nullptr; e = e->getNextElement())
-    {
-        if (e->getIntAttribute ("slot") == slot)
-        {
-            setParam ("speed", (float) e->getDoubleAttribute ("speed", 3.0));
-            setParam ("depth", (float) e->getDoubleAttribute ("depth", 5.0));
-            setParam ("delay", (float) e->getDoubleAttribute ("delay", 4.0));
-            setParam ("regen", (float) e->getDoubleAttribute ("regen", 1.0));
-            setParam ("mode",  (float) e->getIntAttribute ("mode", 0));
-            setParam ("krazy", (float) e->getIntAttribute ("krazy", 0));
-            currentPreset = 100 + slot;
-            return true;
-        }
-    }
-    return false;
-}
-
-bool WackdAudioProcessor::hasUserPreset (int slot) const
-{
-    const auto file = getUserPresetFile();
-    if (! file.existsAsFile())
-        return false;
-
-    if (auto root = juce::XmlDocument::parse (file))
-        for (auto* e = root->getFirstChildElement(); e != nullptr; e = e->getNextElement())
-            if (e->getIntAttribute ("slot") == slot)
-                return true;
-
-    return false;
-}
 
 //==============================================================================
 void WackdAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("currentPreset", currentPreset.load(), nullptr);
-    state.setProperty ("uiSize", uiSizeIdx.load(), nullptr);
+    presets.store (state);
     state.setProperty ("midiFsMomentary", midiFsMomentary.load(), nullptr);
     for (int i = 0; i < numLearn; ++i)
         state.setProperty ("cc_" + juce::String (i), ccMap[i].load(), nullptr);
@@ -647,9 +584,7 @@ void WackdAudioProcessor::setStateInformation (const void* data, int sizeInBytes
         if (xml->hasTagName (apvts.state.getType()))
         {
             auto state = juce::ValueTree::fromXml (*xml);
-            currentPreset = (int) state.getProperty ("currentPreset", 0);
-            uiSizeIdx = juce::jlimit (-1, 2, (int) state.getProperty ("uiSize", -1));
-            uiSizeIdx = -1;   // NINEHANDS_SIZE_SESSION : la fenetre rouvre a la taille par defaut du plugin (taille de l'instance gardee pendant la session seulement)
+            currentPreset = presets.restore (state, (int) state.getProperty ("currentPreset", 0));
             midiFsMomentary = (bool) state.getProperty ("midiFsMomentary", false);
             // assignations MIDI Learn : aucune par defaut. Un ancien projet dont la table est
             // exactement l'ancienne table d'usine (20 a 27, ou proprietes absentes) est vide.
@@ -663,6 +598,7 @@ void WackdAudioProcessor::setStateInformation (const void* data, int sizeInBytes
             for (int i = 0; i < numLearn; ++i)
                 ccMap[i].store (factory ? -1 : loaded[i]);
             apvts.replaceState (state);
+            ++presetCounter;
         }
     }
 }

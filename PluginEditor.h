@@ -63,9 +63,6 @@ private:
     juce::String knobText (int i) const;
     juce::String presetLine() const;
     void loadFactory (int i);
-    void loadUser (int slot);
-    void snapshotPreset();
-    bool editedSincePreset() const;
     void stepPreset (int delta);
     void showPresetMenu();
 public:
@@ -84,6 +81,8 @@ private:
     WackdAudioProcessor& proc;
     NineHandsMenu::MenuLnf menuLnf;
     NineHandsWindow::HostLock hostLock;    // fenetre du DAW : jamais sous 60 %, jamais au-dela de 150 %
+    NineHandsWindow::SizeKeeper sizeKeeper;
+    NineHandsPresets::Menus userPresets { proc.presets, *this, [this] (const juce::String& s) { flash (s); lastPresetCounter = proc.presetCounter.load(); } };
     juce::Typeface::Ptr regularFace, mediumFace, semiFace, boldFace;
     std::unique_ptr<juce::Drawable> logo;
     juce::Path printPath;                       // serigraphie (unites du plugin)
@@ -109,14 +108,13 @@ private:
     bool footDown = false;
     Hit hover = Hit::none;
 
-    // pastille unique : barre de presets au repos, ligne d'etat pendant les reglages (fondu croise)
+    // pastille unique : barre de presets au repos, ligne d'etat entre les fleches pendant les reglages
     juce::String statusText, presetText;
     double statusUntil = 0.0;
     float statusAlpha = 0.0f;
     float lastKnob[4] { -1.0f, -1.0f, -1.0f, -1.0f };
     bool lastMode = false, lastKrazy = false, lastOn = true, lastStereo = false;
-    int lastPreset = -999;
-    float presetSnap[6] {};
+    int lastPresetCounter = 0;
 
     // dernier etat dessine (on ne redessine une zone que si elle a change)
     float dLed = -1.0f, dAmber = -1.0f, dGlow = -1.0f, dStatus = -1.0f, dBars[numBars];
